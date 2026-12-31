@@ -1,0 +1,235 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Prisma.App.Controls"
+        x:Class="Prisma.App.Dialogs.PreferencesWindow"
+        Title="Preferences — Prisma"
+        Width="760" Height="530"
+        MinWidth="680" MinHeight="480"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource Brush.PanelBg}">
+  <Border BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+  <DockPanel LastChildFill="True">
+    <controls:StudioTitleBar DockPanel.Dock="Top" Title="Preferences — Prisma" />
+    <!-- Dialog header -->
+    <Border DockPanel.Dock="Top"
+            Background="{DynamicResource Brush.PanelHeader}"
+            BorderBrush="{DynamicResource Brush.Border}"
+            BorderThickness="0,0,0,1"
+            Padding="14,9">
+      <DockPanel LastChildFill="False">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <controls:PrismaIcon Kind="Sliders" Size="14" TextElement.Foreground="{DynamicResource Brush.Accent}" />
+          <TextBlock Text="Preferences" FontSize="12.5" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Brush.Text}" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock x:Name="SubtitleText" DockPanel.Dock="Right"
+                   Text="Appearance &amp; Workspace" FontSize="10.5"
+                   Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <!-- Bottom action bar -->
+    <Border DockPanel.Dock="Bottom"
+            Background="{DynamicResource Brush.Chrome}"
+            BorderBrush="{DynamicResource Brush.Border}"
+            BorderThickness="0,1,0,0"
+            Padding="12,8">
+      <DockPanel LastChildFill="False">
+        <Button DockPanel.Dock="Left" Classes="studio-footer"
+                Content="Restore Defaults"
+                Click="OnRestoreDefaults" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button Classes="studio-footer" Content="Cancel" MinWidth="74" IsCancel="True" Click="OnCancel" />
+          <Button Classes="studio-footer" Content="Apply" MinWidth="74" Click="OnApply" />
+          <Button Classes="studio-primary" Content="OK" MinWidth="80" IsDefault="True" Click="OnOk" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Main body: Left navigation sidebar + Right content pages -->
+    <Grid ColumnDefinitions="172,1,*">
+      <!-- Left sidebar -->
+      <Border Grid.Column="0" Background="{DynamicResource Brush.Chrome}" Padding="6,10">
+        <StackPanel Spacing="3">
+          <Button x:Name="NavInterface" Classes="detail-cat active" Click="OnNavClick" Tag="0">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <controls:PrismaIcon Kind="Monitor" Size="13" />
+              <TextBlock Text="Interface" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NavTablet" Classes="detail-cat" Click="OnNavClick" Tag="1">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <controls:PrismaIcon Kind="Tablet" Size="13" />
+              <TextBlock Text="Tablet &amp; Stylus" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NavPerformance" Classes="detail-cat" Click="OnNavClick" Tag="2">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <controls:PrismaIcon Kind="Gauge" Size="13" />
+              <TextBlock Text="Performance" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NavAuthor" Classes="detail-cat" Click="OnNavClick" Tag="3">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <controls:PrismaIcon Kind="User" Size="13" />
+              <TextBlock Text="Author &amp; Metadata" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Background="{DynamicResource Brush.Border}" />
+
+      <!-- Right content area -->
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="18,14">
+        <Panel>
+          <!-- PAGE 0: Interface & Theme -->
+          <StackPanel x:Name="PageInterface" Spacing="12" IsVisible="True">
+            <Border Classes="studio-card">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="studio-section-title" Text="Color Theme" />
+                <TextBlock Classes="muted" Text="Changes apply immediately across all panels, dialogs, and controls."
+                           Margin="0,-4,0,4" />
+                <UniformGrid x:Name="ThemeCardsGrid" Columns="3" ColumnSpacing="8" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="studio-card">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="studio-section-title" Text="Accent Color" />
+                <StackPanel x:Name="AccentSwatchesPanel" Orientation="Horizontal" Spacing="10" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="studio-card">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="studio-section-title" Text="Workspace" />
+                <CheckBox x:Name="ShowStatusBarCheck" Classes="studio-check"
+                          Content="Show bottom status bar"
+                          IsCheckedChanged="OnInterfaceOptionChanged" />
+                <CheckBox x:Name="FitOnOpenCheck" Classes="studio-check"
+                          Content="Fit canvas to window when opening or creating a document"
+                          IsCheckedChanged="OnInterfaceOptionChanged" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- PAGE 1: Tablet & Stylus -->
+          <StackPanel x:Name="PageTablet" Spacing="12" IsVisible="False">
+            <Border Classes="studio-card">
+              <Grid ColumnDefinitions="*,14,200">
+                <StackPanel Grid.Column="0" Spacing="8">
+                  <TextBlock Classes="studio-section-title" Text="Global Pen Pressure Curve" />
+                  <controls:PressureCurveControl x:Name="PressureCurveEditor" Height="215" />
+                  <TextBlock Classes="muted"
+                             Text="Click curve to add point · Drag to adjust · Right-click or double-click point to remove"
+                             FontSize="10" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Top">
+                  <TextBlock Classes="studio-section-title" Text="Curve Presets" />
+                  <UniformGrid Columns="2" RowSpacing="6" ColumnSpacing="6">
+                    <Button Classes="studio-chip" Content="Linear" Click="OnCurvePresetLinear" />
+                    <Button Classes="studio-chip" Content="Soft" Click="OnCurvePresetSoft" />
+                    <Button Classes="studio-chip" Content="Firm" Click="OnCurvePresetFirm" />
+                    <Button Classes="studio-chip" Content="S-Curve" Click="OnCurvePresetSCurve" />
+                  </UniformGrid>
+
+                  <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,6" />
+
+                  <TextBlock Classes="studio-section-title" Text="Live Stylus Probe" />
+                  <TextBlock x:Name="TabletDeviceText" Classes="muted" Text="WinTab: waiting for pen..." TextTrimming="CharacterEllipsis" />
+                  <controls:TabletProbeControl x:Name="TabletProbeBar" />
+                  <Grid ColumnDefinitions="*,*">
+                    <TextBlock x:Name="RawPressureText" Grid.Column="0" Classes="tabular"
+                               Foreground="{DynamicResource Brush.Muted}" Text="Raw: 0%" />
+                    <TextBlock x:Name="MappedPressureText" Grid.Column="1" Classes="tabular"
+                               Foreground="{DynamicResource Brush.Accent}" Text="Out: 0%" HorizontalAlignment="Right" />
+                  </Grid>
+                  <TextBlock x:Name="TabletStateText" Classes="muted" FontSize="10" Text="Press pen on tablet to test curve" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- PAGE 2: Performance -->
+          <StackPanel x:Name="PagePerformance" Spacing="12" IsVisible="False">
+            <Border Classes="studio-card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="studio-section-title" Text="Undo History Memory Budget" />
+                <Grid ColumnDefinitions="130,*,76" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Classes="muted" Text="Maximum RAM (MB)" />
+                  <Slider x:Name="UndoBudgetSlider" Grid.Column="1"
+                          Minimum="64" Maximum="2048" TickFrequency="64" IsSnapToTickEnabled="False"
+                          VerticalAlignment="Center"
+                          ValueChanged="OnUndoSliderChanged" />
+                  <TextBox x:Name="UndoBudgetBox" Grid.Column="2" Classes="studio-input"
+                           LostFocus="OnUndoBoxLostFocus" />
+                </Grid>
+                <TextBlock x:Name="UndoUsageText" Classes="muted" Text="Current document history: 0.0 MB / 256 MB" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="studio-card">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="studio-section-title" Text="Brush Rasterization Engine" />
+                <Grid ColumnDefinitions="130,*" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Classes="muted" Text="Default Backend" />
+                  <ComboBox x:Name="RasterBackendCombo" Grid.Column="1" Classes="studio-combo"
+                            HorizontalAlignment="Left" Width="230"
+                            SelectionChanged="OnRasterBackendChanged" />
+                </Grid>
+                <TextBlock x:Name="ActiveDeviceText" Classes="muted"
+                           Text="Active engine: Auto (Vulkan 1.1 + AVX2)" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="studio-card">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="studio-section-title" Text="Canvas Viewport Presenter" />
+                <Grid ColumnDefinitions="130,*" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Classes="muted" Text="Presentation API" />
+                  <ComboBox x:Name="ViewportBackendCombo" Grid.Column="1" Classes="studio-combo"
+                            HorizontalAlignment="Left" Width="230"
+                            SelectionChanged="OnViewportBackendChanged" />
+                </Grid>
+                <TextBlock x:Name="ViewportSupportText" Classes="muted"
+                           Text="Vulkan 1.1 and Direct3D 11 (FL 11.0 / 10.0) decoupled from brush rasterization."
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- PAGE 3: Author & Metadata -->
+          <StackPanel x:Name="PageAuthor" Spacing="12" IsVisible="False">
+            <Border Classes="studio-card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="studio-section-title" Text="Default Document Metadata (XMP)" />
+                <TextBlock Classes="muted" Margin="0,-4,0,2"
+                           Text="Embedded when exporting PNG, JPEG, TIFF, and JPEG XL files." />
+                <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+                  <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="Author" />
+                  <TextBox x:Name="AuthorNameBox" Grid.Row="0" Grid.Column="1" Classes="studio-input" Height="24"
+                           PlaceholderText="Artist or studio name" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" Text="Copyright" />
+                  <TextBox x:Name="CopyrightBox" Grid.Row="1" Grid.Column="1" Classes="studio-input" Height="24"
+                           PlaceholderText="e.g. © 2026 Studio" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Text="License" />
+                  <TextBox x:Name="LicenseBox" Grid.Row="2" Grid.Column="1" Classes="studio-input" Height="24"
+                           PlaceholderText="e.g. All Rights Reserved / CC-BY-4.0" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Panel>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+  </Border>
+</Window>

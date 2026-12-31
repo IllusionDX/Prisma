@@ -1,0 +1,123 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Prisma.App.Controls"
+        x:Class="Prisma.App.Dialogs.NewDocumentWindow"
+        Title="New Image"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource Brush.PanelBg}">
+  <Border BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+  <StackPanel>
+    <controls:StudioTitleBar Title="New Image" />
+
+    <Grid Margin="14,12"
+          ColumnDefinitions="86,*"
+          RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+          RowSpacing="8"
+          ColumnSpacing="8">
+      <!-- Size in whichever unit is chosen -->
+      <TextBlock Grid.Row="0" Grid.Column="0"
+                 Text="Size"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Brush.Muted}"
+                 FontSize="11" />
+      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <TextBox x:Name="WidthBox"
+                 Classes="studio-input"
+                 Width="96"
+                 LostFocus="OnSizeFieldLostFocus" />
+        <TextBlock Text="×" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Muted}" />
+        <TextBox x:Name="HeightBox"
+                 Classes="studio-input"
+                 Width="96"
+                 LostFocus="OnSizeFieldLostFocus" />
+        <ComboBox x:Name="SizeUnitBox"
+                  Classes="studio-combo"
+                  Width="72"
+                  SelectionChanged="OnSizeUnitChanged" />
+      </StackPanel>
+
+      <!-- Resolution -->
+      <TextBlock Grid.Row="1" Grid.Column="0"
+                 Text="Resolution"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Brush.Muted}"
+                 FontSize="11" />
+      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <TextBox x:Name="ResolutionBox"
+                 Classes="studio-input"
+                 Width="96"
+                 LostFocus="OnResolutionFieldLostFocus" />
+        <ComboBox x:Name="ResolutionUnitBox"
+                  Classes="studio-combo"
+                  Width="86"
+                  SelectionChanged="OnResolutionUnitChanged" />
+      </StackPanel>
+
+      <!-- Background -->
+      <TextBlock Grid.Row="2" Grid.Column="0"
+                 Text="Background"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Brush.Muted}"
+                 FontSize="11" />
+      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="14">
+        <RadioButton x:Name="WhiteBox"
+                     GroupName="NewBackground"
+                     Content="White"
+                     IsCheckedChanged="OnBackgroundChanged" />
+        <RadioButton x:Name="TransparentBox"
+                     GroupName="NewBackground"
+                     Content="Transparent"
+                     IsCheckedChanged="OnBackgroundChanged" />
+      </StackPanel>
+
+      <!-- Format: the color mode and the depth of every channel, the two axes the engine
+           stores a document on. The depth list is the one Krita shows: whole numbers at
+           eight and sixteen bits, floats at sixteen and thirty-two. -->
+      <TextBlock Grid.Row="3" Grid.Column="0"
+                 Text="Color mode"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Brush.Muted}"
+                 FontSize="11" />
+      <ComboBox x:Name="ColorModeBox"
+                Grid.Row="3" Grid.Column="1"
+                Classes="studio-combo"
+                HorizontalAlignment="Left"
+                Width="140"
+                SelectionChanged="OnFormatChanged" />
+      <TextBlock Grid.Row="4" Grid.Column="0"
+                 Text="Depth"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Brush.Muted}"
+                 FontSize="11" />
+      <ComboBox x:Name="DepthBox"
+                Grid.Row="4" Grid.Column="1"
+                Classes="studio-combo"
+                HorizontalAlignment="Left"
+                Width="180"
+                SelectionChanged="OnFormatChanged" />
+    </Grid>
+
+    <Border Height="1" Background="{DynamicResource Brush.Border}" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="10" Spacing="6">
+      <Button x:Name="CancelButton"
+              Classes="studio-footer"
+              Content="Cancel"
+              MinWidth="72"
+              IsCancel="True"
+              Click="OnCancel" />
+      <Button x:Name="OkButton"
+              Classes="studio-footer"
+              Content="OK"
+              MinWidth="72"
+              IsDefault="True"
+              Click="OnOk" />
+    </StackPanel>
+  </StackPanel>
+  </Border>
+</Window>

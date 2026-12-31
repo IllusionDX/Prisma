@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/managed/">
+    <Project Path="src/managed/Prisma.App/Prisma.App.csproj" />
+    <Project Path="src/managed/Prisma.Application/Prisma.Application.csproj" />
+    <Project Path="src/managed/Prisma.Engine/Prisma.Engine.csproj" />
+    <Project Path="src/managed/Prisma.Infrastructure/Prisma.Infrastructure.csproj" />
+    <Project Path="src/managed/Prisma.Presentation/Prisma.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Prisma.UnitTests/Prisma.UnitTests.csproj" />
+  </Folder>
+</Solution>

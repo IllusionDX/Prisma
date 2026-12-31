@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prisma.Presentation.ViewModels"
+             xmlns:conv="using:Prisma.App.Converters"
+             xmlns:controls="using:Prisma.App.Controls"
+             x:Class="Prisma.App.Panels.ColorPanelView"
+             x:DataType="vm:ColorViewModel">
+  <Border Padding="5">
+    <DockPanel LastChildFill="True">
+      <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,4">
+        <!-- FG/BG swatches + swap + Hex on one ultra-compact row (Ink Studio style) -->
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
+          <Grid Grid.Column="0" Width="28" Height="20">
+            <Border Width="14" Height="12" CornerRadius="1"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    BorderBrush="#4A4A4A" BorderThickness="1"
+                    Background="{Binding BackgroundColor, Converter={x:Static conv:ColorRgbaToBrushConverter.Instance}}" />
+            <Border Width="16" Height="14" CornerRadius="1"
+                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                    BorderBrush="#909090" BorderThickness="1"
+                    Background="{Binding ActiveColor, Converter={x:Static conv:ColorRgbaToBrushConverter.Instance}}" />
+          </Grid>
+
+          <Button Grid.Column="1" Classes="icon-btn" Width="20" Height="20"
+                  Command="{Binding SwapColorsCommand}" ToolTip.Tip="Swap FG / BG (X)">
+            <controls:PrismaIcon Kind="Swap" Size="12" />
+          </Button>
+
+          <TextBox Grid.Column="2" Classes="studio-input"
+                   Text="{Binding HexText}"
+                   FontFamily="Consolas, monospace" />
+        </Grid>
+
+        <!-- Single-row compact swatch strip -->
+        <ItemsControl ItemsSource="{Binding Swatches}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="12" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Button Padding="0" Margin="0.5" Height="13" CornerRadius="1"
+                      HorizontalAlignment="Stretch" Focusable="False"
+                      BorderThickness="1" BorderBrush="#2A2A2A"
+                      Background="{Binding ., Converter={x:Static conv:ColorRgbaToBrushConverter.Instance}}"
+                      Command="{Binding $parent[UserControl].((vm:ColorViewModel)DataContext).SelectSwatchCommand}"
+                      CommandParameter="{Binding .}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <controls:ColorWheelControl DataContext="{Binding}" />
+    </DockPanel>
+  </Border>
+</UserControl>

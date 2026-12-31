@@ -1,0 +1,97 @@
+#ifndef PRISMA_PAINT_PARSER_SUT_SUTFILE_H
+#define PRISMA_PAINT_PARSER_SUT_SUTFILE_H
+
+#include "paint/dynamics.h"
+#include "paint/parser/sut/sutcomposite.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace prisma {
+
+// A Clip Studio Paint brush (.sut), read into the shapes this program paints with: the
+// parameters that map onto the brush as it is today, the dynamics of the inputs that
+// have a sensor here, and the tip.
+//
+// The file is a plain SQLite database - a table per idea, one column per parameter - and
+// every dynamic is a binary record in a column of its own. What the format carries and
+// this program has no engine for (the water mixing, the spray, the dual brush, the
+// stress and the ribbon) is left out rather than approximated.
+struct SutBrush {
+    std::string name;
+    // The sub tool's kind, as Node.NodeInputOp writes it: 10 is a pen or a light brush,
+    // 11 a brush with body, 12 an eraser. Manager.ToolType reads 0 whatever the brush is,
+    // so this is the one that says what kind of tool the file came from.
+    int toolOp = 10;
+    float size = 24.0f;       // BrushSize, in pixels
+    float hardness = 1.0f;    // BrushHardness, 0..100 over 100
+    float opacity = 1.0f;     // Opacity, 0..100 over 100 (the file allows 500; clamps)
+    // BrushFlow: how much each dab deposits, under that ceiling. Clip Studio keeps the
+    // two apart, and a brush with a flow of 50 has to paint at half the deposit.
+    float flow = 1.0f;
+    // BrushAutoIntervalType: the panel's automatic-spacing selector. What spaces the dabs
+    // is BrushInterval (measured: the type does not predict the interval), so this is
+    // carried for diagnostics only.
+    int intervalType = 0;
+    // BrushSizeUnit: 0 is pixels. Anything else is a unit this reader cannot convert, and
+    // sut_audit reports it rather than importing a size at the wrong scale.
+    int sizeUnit = 0;
+    float spacing = 0.15f;    // BrushInterval, percent of the size over 100
+    int antialias = 2;        // AntiAlias, 0..3: the same four levels this program has
+    // BrushRotation, in turns of a circle: the tip's own base rotation.
+    float angle = 0.0f;
+    int compositeMode = 0;    // CompositeMode, as the file writes it
+    // The same value, typed: what the mode is called and what this program can do about
+    // it is sutCompositePlan(). One numbering for every tool - an eraser may store any
+    // of the modes and NodeInputOp is what says it erases.
+    SutComposite composite = SutComposite::Normal;
+    bool compositeKnown = true; // false when the file carries a mode past Divide
+    // The in and the out of a stroke, which this program's single taper does not model yet.
+    bool useIn = false;
+    bool useOut = false;
+    float inLength = 0.0f;
+    float inRatio = 0.0f;
+    float outLength = 0.0f;
+    float outRatio = 0.0f;
+    // Ink -> Color mixing, the watercolor model: whether the brush mixes with what is on the
+    // layer at all, which of the three modes it mixes in, how much of the drawing color the
+    // mixture keeps (BrushMixColor), how opaque that mixture is (BrushMixAlpha), and how far
+    // the picked color is dragged (BrushMixColorExtension). `blur` is Clip Studio's own blur
+    // of the picked color, which this engine has no counterpart for: carried for the record.
+    bool useWaterColor = false;
+    int colorMixingMode = 0;    // BrushColorMixingMode, as the file writes it
+    float mixColor = 0.75f;     // BrushMixColor, 0..1: the share of the drawing color
+    float mixAlpha = 0.50f;     // BrushMixAlpha, 0..1: how opaque the mixture is
+    float colorStretch = 0.0f;  // BrushMixColorExtension, 0..1: how far color is dragged
+    float blur = 0.0f;          // BrushBlur, as the file writes it
+    int blurUnit = 0;           // BrushBlurUnit: 0 is the automatic (brush-sized) blur
+    bool blurLinkSize = false;  // BrushBlurLinkSize
+    // What shapes the size and the deposit: one curve per active input, its values already
+    // brought into this program's scale (the file's minimums and maximums applied).
+    Dynamics dynamics;
+    // The tip: the BrushPattern material's thumbnail, a PNG as it came inside the file.
+    // Empty when no material is a pattern, which is a procedural tip.
+    std::vector<uint8_t> tipPng;
+    // The texture: the pattern the deposit is modulated by. `TextureImage` is a reference to a
+    // material, not the pixels, so `hasTexture` says whether the brush has one at all - the
+    // numbers beside it are the panel's defaults even for a brush with no pattern. The image
+    // comes as the material's thumbnail; the full-resolution texture is a layer blob this
+    // reader does not decode yet.
+    bool hasTexture = false;
+    std::vector<uint8_t> texturePng;
+    float textureScale = 1.0f;      // image pixels per texel, from TextureScale2 percent
+    float textureRotate = 0.0f;     // turns of a circle, from TextureRotate degrees
+    float textureDensity = 0.0f;    // 0..1: how much of the deposit the pattern takes
+    int textureComposite = 0;       // TextureCompositeMode, as the file writes it
+    int textureBrightness = 0;
+    int textureContrast = 0;
+};
+
+// Reads one. False, with a reason in `error`, when the file is not a brush this reader
+// knows: not a database, no variant to read, or no parameter table at all.
+bool readSutFile(const std::string &path, SutBrush &out, std::string &error);
+
+} // namespace prisma
+
+#endif // PRISMA_PAINT_PARSER_SUT_SUTFILE_H

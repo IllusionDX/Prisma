@@ -1,0 +1,8 @@
+<!-- Standalone C# engine API, SafeHandle ownership, and pure C ABI interop.
+     Zero managed project dependencies. P/Invoke and wire structs stay internal. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+  </PropertyGroup>
+</Project>

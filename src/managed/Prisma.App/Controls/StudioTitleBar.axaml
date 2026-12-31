@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Prisma.App.Controls.StudioTitleBar"
+             Height="28">
+  <Border x:Name="DragSurface"
+          Background="{DynamicResource Brush.Chrome}"
+          BorderBrush="{DynamicResource Brush.Border}"
+          BorderThickness="0,0,0,1"
+          PointerPressed="OnTitlePointerPressed"
+          DoubleTapped="OnTitleDoubleTapped">
+    <DockPanel LastChildFill="True">
+      <!-- Right: Studio Window Caption Controls (Minimize / Maximize-Restore / Close) -->
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Stretch">
+        <Button x:Name="MinButton" Classes="titlebar-btn" Click="OnMinimizeClick"
+                ToolTip.Tip="Minimize">
+          <Path Data="M 0,4 L 10,4" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1"
+                Width="10" Height="9" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Button>
+        <Button x:Name="MaxButton" Classes="titlebar-btn" Click="OnMaximizeClick"
+                ToolTip.Tip="Maximize / Restore">
+          <Path x:Name="MaxGlyph" Data="M 0.5,0.5 L 8.5,0.5 L 8.5,8.5 L 0.5,8.5 Z"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1"
+                Width="9" Height="9" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Button>
+        <Button x:Name="CloseButton" Classes="titlebar-close" Click="OnCloseClick"
+                ToolTip.Tip="Close">
+          <Path Data="M 0.5,0.5 L 8.5,8.5 M 8.5,0.5 L 0.5,8.5"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.15"
+                Width="9" Height="9" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Button>
+      </StackPanel>
+
+      <!-- Left: Prisma Accent Badge + Window Title -->
+      <StackPanel Orientation="Horizontal" Spacing="7" Margin="10,0,8,0"
+                  VerticalAlignment="Center" IsHitTestVisible="False">
+        <Border x:Name="AppBadge" Width="9" Height="9" CornerRadius="2"
+                Background="{DynamicResource Brush.Accent}"
+                VerticalAlignment="Center" IsVisible="False" />
+        <TextBlock x:Name="TitleBlock"
+                   FontSize="11.5"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource Brush.Text}"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

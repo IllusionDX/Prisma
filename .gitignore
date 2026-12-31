@@ -1,0 +1,32 @@
+# Build directories
+build/
+build-*/
+out/
+bin/
+obj/
+.vs/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+
+# Qt Creator / IDE
+*.user
+*.user.*
+*.autosave
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Tooling logs
+*.log
+
+# Generated output and archives
+repomix-output.md
+*.pdf
+__pycache__/
+*.pyc

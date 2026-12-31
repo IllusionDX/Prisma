@@ -1,0 +1,454 @@
+#include "paint/strokemask.h"
+
+#include "paint/brush.h"
+#include "paint/pixelops.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace prisma {
+
+IntRect StrokeMask::stamp(float x, float y, float radius, float hardness, float flow,
+                          float antialias, const DabTexture &texture) {
+    IntRect rect;
+    if (!valid() || radius <= 0.0f || flow <= 0.0f) return rect;
+
+    // The rim can be sampled half the antialiasing band outside the radius.
+    const float reach = radius + std::max(0.0f, antialias) * 0.5f;
+    // The dab is not clipped to the page: the mask grows to hold it, as the layer it is applied to does.
+    const int x0 = (int)std::floor(x - reach);
+    const int x1 = (int)std::ceil(x + reach) + 1;
+    const int y0 = (int)std::floor(y - reach);
+    const int y1 = (int)std::ceil(y + reach) + 1;
+    if (x1 <= x0 || y1 <= y0) return rect;
+    grid_.include(x0, y0);
+    grid_.include(x1 - 1, y1 - 1);
+
+    const float alpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const BrushDab dab = makeBrushDab(radius, hardness, antialias);
+
+    // Walked a tile at a time: resolving the tile once and indexing into it
+    // replaces the two hash lookups per pixel that pixel()/setPixel() cost,
+    // which on a 400px stamp is ~250k lookups.
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min(x1, (tx + 1) * kTileSize);
+
+            // The tile may already carry coverage from an earlier stamp in this
+            // stroke. Reading it is what keeps the max-blend honest: starting
+            // from empty would let the first pixel visited in the tile be
+            // overwritten with a weaker value, leaving a hole in the dab. The
+            // tile is still only allocated once something is actually written.
+            uint8_t* data = nullptr;
+            if (TileGrid<1>::Tile* existing = grid_.tile(tx, ty))
+                data = existing->data();
+
+            for (int py = row0; py < row1; ++py) {
+                for (int pxi = col0; pxi < col1; ++pxi) {
+                    const float dx = pxi + 0.5f - x;
+                    const float dy = py + 0.5f - y;
+                    const float cov = dab.coverage(dx * dx + dy * dy);
+                    if (cov <= 0.0f) continue;
+                    // The pattern is read where the pixel is, not where the dab is: that is
+                    // what keeps one texture from being a row of identical stamps.
+                    const float shaped = texture.active()
+                                             ? texture.modulate(cov, float(pxi) + 0.5f,
+                                                                float(py) + 0.5f, x, y)
+                                             : cov;
+                    // Max blend: overlapping stamps keep the strongest coverage.
+                    const uint8_t v = (uint8_t)std::clamp(shaped * alpha, 0.0f, 255.0f);
+                    const size_t o = TileGrid<1>::tileOffset(pxi, py);
+                    const uint8_t current = data ? data[o] : 0;
+                    if (v > current) {
+                        if (!data) data = grid_.ensureTile(tx, ty).data();
+                        data[o] = v;
+                    }
+                }
+            }
+        }
+    }
+
+    rect = {x0, y0, x1, y1};
+    bounds_.merge(rect);
+    return rect;
+}
+
+IntRect StrokeMask::stampEllipse(float x, float y, float radius, float aspect, float angle,
+                                 float hardness, float flow, float antialias,
+                                 const DabTexture &texture) {
+    IntRect rect;
+    const float clampedAspect = std::clamp(aspect, 0.05f, 1.0f);
+    if (clampedAspect >= 0.999f)
+        return stamp(x, y, radius, hardness, flow, antialias, texture);
+    if (!valid() || radius <= 0.0f || flow <= 0.0f) return rect;
+
+    const float aa = std::max(0.0f, antialias);
+    const float reach = radius + aa * 0.5f;
+    const float halfW = reach;
+    const float halfH = reach * clampedAspect + aa * 0.5f;
+    const float ca = std::cos(angle);
+    const float sa = std::sin(angle);
+    const float halfX = std::fabs(halfW * ca) + std::fabs(halfH * sa);
+    const float halfY = std::fabs(halfW * sa) + std::fabs(halfH * ca);
+    const int x0 = (int)std::floor(x - halfX);
+    const int x1 = (int)std::ceil(x + halfX) + 1;
+    const int y0 = (int)std::floor(y - halfY);
+    const int y1 = (int)std::ceil(y + halfY) + 1;
+    if (x1 <= x0 || y1 <= y0) return rect;
+    grid_.include(x0, y0);
+    grid_.include(x1 - 1, y1 - 1);
+
+    const float alpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const BrushDab dab = makeBrushDab(radius, hardness, aa);
+    const float invAspect = 1.0f / clampedAspect;
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min(x1, (tx + 1) * kTileSize);
+
+            uint8_t *data = nullptr;
+            if (TileGrid<1>::Tile *existing = grid_.tile(tx, ty))
+                data = existing->data();
+
+            for (int py = row0; py < row1; ++py) {
+                for (int pxi = col0; pxi < col1; ++pxi) {
+                    const float dx = pxi + 0.5f - x;
+                    const float dy = py + 0.5f - y;
+                    const float rx = dx * ca + dy * sa;
+                    const float ry = (dy * ca - dx * sa) * invAspect;
+                    const float cov = dab.coverage(rx * rx + ry * ry);
+                    if (cov <= 0.0f) continue;
+                    const float shaped = texture.active()
+                                             ? texture.modulate(cov, float(pxi) + 0.5f,
+                                                                float(py) + 0.5f, x, y)
+                                             : cov;
+                    const uint8_t v = (uint8_t)std::clamp(shaped * alpha, 0.0f, 255.0f);
+                    const size_t o = TileGrid<1>::tileOffset(pxi, py);
+                    const uint8_t current = data ? data[o] : 0;
+                    if (v > current) {
+                        if (!data) data = grid_.ensureTile(tx, ty).data();
+                        data[o] = v;
+                    }
+                }
+            }
+        }
+    }
+
+    rect = {x0, y0, x1, y1};
+    bounds_.merge(rect);
+    return rect;
+}
+
+IntRect StrokeMask::stampTip(float x, float y, float radius, const uint8_t *alpha, int tipW, int tipH,
+                             float flow, float angle, const DabTexture &texture,
+                             float aspect, bool flipH, bool flipV) {
+    IntRect rect;
+    if (!valid() || radius <= 0.0f || flow <= 0.0f || !alpha || tipW <= 1 || tipH <= 1) return rect;
+
+    const float clampedAspect = std::clamp(aspect, 0.05f, 1.0f);
+    // The tip's width spans the whole brush; its height follows the tip's own shape * aspect.
+    const float scaleX = (2.0f * radius) / float(tipW);
+    const float scaleY = scaleX * clampedAspect;
+    const float halfW = radius;
+    const float halfH = float(tipH) * scaleY * 0.5f;
+    // A turned tip reaches further than its own rectangle: the extents of the rotated box.
+    const float ca = std::cos(angle);
+    const float sa = std::sin(angle);
+    const float halfX = std::fabs(halfW * ca) + std::fabs(halfH * sa);
+    const float halfY = std::fabs(halfW * sa) + std::fabs(halfH * ca);
+    const int x0 = (int)std::floor(x - halfX);
+    const int x1 = (int)std::ceil(x + halfX) + 1;
+    const int y0 = (int)std::floor(y - halfY);
+    const int y1 = (int)std::ceil(y + halfY) + 1;
+    if (x1 <= x0 || y1 <= y0) return rect;
+    grid_.include(x0, y0);
+    grid_.include(x1 - 1, y1 - 1);
+
+    const float alphaScale = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const auto at = [&](int cx, int cy) -> float {
+        return float(alpha[size_t(cy) * size_t(tipW) + size_t(cx)]) / 255.0f;
+    };
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min((tx + 1) * kTileSize, x1);
+            uint8_t *data = nullptr;
+            if (TileGrid<1>::Tile *existing = grid_.tile(tx, ty)) data = existing->data();
+
+            for (int py = row0; py < row1; ++py) {
+                for (int pxi = col0; pxi < col1; ++pxi) {
+                    const float dx = pxi + 0.5f - x;
+                    const float dy = py + 0.5f - y;
+                    const float rx = dx * ca + dy * sa;
+                    const float ry = dy * ca - dx * sa;
+                    float u = (rx + halfW) / scaleX;
+                    float v = (ry + halfH) / scaleY;
+                    if (u < 0.0f || v < 0.0f || u >= float(tipW) || v >= float(tipH)) continue;
+                    if (flipH) u = float(tipW - 1) - u;
+                    if (flipV) v = float(tipH - 1) - v;
+                    const int iu = std::clamp((int)u, 0, tipW - 2);
+                    const int iv = std::clamp((int)v, 0, tipH - 2);
+                    const float fu = std::clamp(u - float(iu), 0.0f, 1.0f);
+                    const float fv = std::clamp(v - float(iv), 0.0f, 1.0f);
+                    const float cov = (at(iu, iv) * (1.0f - fu) + at(iu + 1, iv) * fu) * (1.0f - fv)
+                                      + (at(iu, iv + 1) * (1.0f - fu) + at(iu + 1, iv + 1) * fu) * fv;
+                    if (cov <= 0.0f) continue;
+                    const float shaped =
+                        texture.active()
+                            ? texture.modulate(cov, float(pxi) + 0.5f, float(py) + 0.5f, x, y)
+                            : cov;
+                    const uint8_t val = (uint8_t)std::clamp(shaped * alphaScale, 0.0f, 255.0f);
+                    const size_t o = TileGrid<1>::tileOffset(pxi, py);
+                    const uint8_t current = data ? data[o] : 0;
+                    if (val > current) {
+                        if (!data) data = grid_.ensureTile(tx, ty).data();
+                        data[o] = val;
+                    }
+                }
+            }
+        }
+    }
+
+    rect = {x0, y0, x1, y1};
+    bounds_.merge(rect);
+    return rect;
+}
+
+// A build-up stroke hands the engine one dab at a time and clears between them, so the
+// tiles stay allocated and only their bytes go back to zero.
+void StrokeMask::extractEdgeMask(StrokeMask& outEdge, int radiusPx, float opacityScale) const {
+    outEdge.reset(width(), height());
+    if (!valid() || bounds_.empty() || radiusPx <= 0 || opacityScale <= 0.001f) return;
+
+    const int r = std::clamp(radiusPx, 1, 12);
+    const float scale = std::clamp(opacityScale, 0.0f, 1.0f);
+    const int x0 = bounds_.x0;
+    const int y0 = bounds_.y0;
+    const int x1 = bounds_.x1;
+    const int y1 = bounds_.y1;
+
+    // 8-direction sample offsets at distance r (plus half-r for smooth inner ramp).
+    const int rHalf = std::max(1, r / 2);
+    const int diag = std::max(1, (r * 7) / 10);
+    const int offsets[8][2] = {
+        { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r },
+        { diag, diag }, { -diag, diag }, { diag, -diag }, { -diag, -diag }
+    };
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            const TileGrid<1>::Tile* srcTile = grid_.tile(tx, ty);
+            if (!srcTile) continue;
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min(x1, (tx + 1) * kTileSize);
+
+            uint8_t* dstData = nullptr;
+            for (int py = row0; py < row1; ++py) {
+                for (int px = col0; px < col1; ++px) {
+                    const uint8_t c = (*srcTile)[TileGrid<1>::tileOffset(px, py)];
+                    if (c == 0) continue;
+
+                    uint8_t minN = 255;
+                    for (int k = 0; k < 8; ++k) {
+                        const uint8_t n = coverage(px + offsets[k][0], py + offsets[k][1]);
+                        if (n < minN) minN = n;
+                    }
+                    // Also check inner half-ring for smooth wet rim falloff.
+                    const uint8_t nHalf = std::min({
+                        coverage(px + rHalf, py), coverage(px - rHalf, py),
+                        coverage(px, py + rHalf), coverage(px, py - rHalf)
+                    });
+                    const float outerDiff = c > minN ? float(c - minN) / 255.0f : 0.0f;
+                    const float innerDiff = c > nHalf ? float(c - nHalf) / 255.0f : 0.0f;
+                    const float rim = (outerDiff * 0.65f + innerDiff * 0.35f) * (float(c) / 255.0f);
+                    const uint8_t v = static_cast<uint8_t>(std::clamp(rim * scale * 255.0f, 0.0f, 255.0f));
+                    if (v > 0) {
+                        if (!dstData) {
+                            outEdge.mutableTiles().include(px, py);
+                            dstData = outEdge.mutableTiles().ensureTile(tx, ty).data();
+                        }
+                        dstData[TileGrid<1>::tileOffset(px, py)] = v;
+                    }
+                }
+            }
+            if (dstData)
+                outEdge.mergeBounds(IntRect{col0, row0, col1, row1});
+        }
+    }
+}
+
+void StrokeMask::combineDual(const StrokeMask& dual, int dualMode) {
+    if (!valid() || bounds_.empty()) return;
+    const int x0 = bounds_.x0;
+    const int y0 = bounds_.y0;
+    const int x1 = bounds_.x1;
+    const int y1 = bounds_.y1;
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            TileGrid<1>::Tile* dstTile = grid_.tile(tx, ty);
+            if (!dstTile) continue;
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min(x1, (tx + 1) * kTileSize);
+            for (int py = row0; py < row1; ++py) {
+                for (int px = col0; px < col1; ++px) {
+                    const size_t o = TileGrid<1>::tileOffset(px, py);
+                    const uint8_t a = (*dstTile)[o];
+                    if (a == 0) continue;
+                    const uint8_t b = dual.coverage(px, py);
+                    uint8_t out = a;
+                    switch (dualMode) {
+                    case 0: // Multiply
+                        out = static_cast<uint8_t>((int(a) * int(b) + 127) / 255);
+                        break;
+                    case 1: // Darken
+                        out = std::min(a, b);
+                        break;
+                    case 2: // Subtract
+                        out = a > b ? static_cast<uint8_t>(a - b) : 0;
+                        break;
+                    case 3: { // Height
+                        const float fa = float(a) / 255.0f;
+                        const float fb = float(b) / 255.0f;
+                        const float h = std::clamp((fa - (1.0f - fb)) * 2.0f, 0.0f, 1.0f);
+                        out = static_cast<uint8_t>(std::lround(h * 255.0f));
+                        break;
+                    }
+                    case 4: { // Overlay
+                        const float fa = float(a) / 255.0f;
+                        const float fb = float(b) / 255.0f;
+                        const float ov = fa < 0.5f ? (2.0f * fa * fb)
+                                                   : (1.0f - 2.0f * (1.0f - fa) * (1.0f - fb));
+                        out = static_cast<uint8_t>(std::lround(std::clamp(ov, 0.0f, 1.0f) * 255.0f));
+                        break;
+                    }
+                    default:
+                        out = static_cast<uint8_t>((int(a) * int(b) + 127) / 255);
+                        break;
+                    }
+                    (*dstTile)[o] = out;
+                }
+            }
+        }
+    }
+}
+
+void StrokeMask::clipToRegion(const TileGrid<1>& allowed) {
+    if (!valid() || bounds_.empty()) return;
+    const int x0 = bounds_.x0;
+    const int y0 = bounds_.y0;
+    const int x1 = bounds_.x1;
+    const int y1 = bounds_.y1;
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            TileGrid<1>::Tile* dstTile = grid_.tile(tx, ty);
+            if (!dstTile) continue;
+            const TileGrid<1>::Tile* allowTile = allowed.tile(tx, ty);
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min(x1, (tx + 1) * kTileSize);
+            if (!allowTile) {
+                for (int py = row0; py < row1; ++py)
+                    for (int px = col0; px < col1; ++px)
+                        (*dstTile)[TileGrid<1>::tileOffset(px, py)] = 0;
+                continue;
+            }
+            for (int py = row0; py < row1; ++py) {
+                for (int px = col0; px < col1; ++px) {
+                    const size_t o = TileGrid<1>::tileOffset(px, py);
+                    if ((*allowTile)[o] == 0)
+                        (*dstTile)[o] = 0;
+                }
+            }
+        }
+    }
+}
+
+void StrokeMask::clearRect(const IntRect& rect) {
+    if (rect.empty()) return;
+    const int tx0 = rect.x0 / kTileSize, tx1 = (rect.x1 - 1) / kTileSize;
+    const int ty0 = rect.y0 / kTileSize, ty1 = (rect.y1 - 1) / kTileSize;
+    for (int ty = ty0; ty <= ty1; ++ty)
+        for (int tx = tx0; tx <= tx1; ++tx)
+            if (TileGrid<1>::Tile* tile = grid_.tile(tx, ty))
+                std::fill(tile->begin(), tile->end(), 0);
+    bounds_ = {};
+}
+
+template <int BPP, typename T>
+void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage, uint32_t color, bool erase,
+                   const float* inks, BlendMode blend) {
+    if (!coverage.valid() || !dst.valid()) return;
+
+    T ink[BPP - 1];
+    const float colorAlpha = unpackColor<BPP>(color, ink, inks);
+    const IntRect coverageExtent = coverage.extent();
+
+    // Only the tiles the coverage actually reaches are visited, and the
+    // destination tile is resolved once rather than per pixel.
+    for (const auto& [key, tile] : coverage.tiles()) {
+        const int tx = keyTileX(key), ty = keyTileY(key);
+        // A stroke that runs past the page writes past it: the destination grows to hold the coverage
+        // instead of stopping at the canvas edge.
+        IntRect run{tx * kTileSize, ty * kTileSize, (tx + 1) * kTileSize, (ty + 1) * kTileSize};
+        run.x0 = std::max(run.x0, coverageExtent.x0);
+        run.y0 = std::max(run.y0, coverageExtent.y0);
+        run.x1 = std::min(run.x1, coverageExtent.x1);
+        run.y1 = std::min(run.y1, coverageExtent.y1);
+        if (run.empty()) continue;
+        dst.include(run);
+
+        T* dstTile = nullptr;         // allocated only once something is written
+        for (int py = run.y0 - ty * kTileSize; py < run.y1 - ty * kTileSize; ++py) {
+            const int y = ty * kTileSize + py;
+            const size_t maskRow = size_t(py) * kTileSize;
+            for (int pxi = run.x0 - tx * kTileSize; pxi < run.x1 - tx * kTileSize; ++pxi) {
+                const int x = tx * kTileSize + pxi;
+                const float cov = tile[maskRow + pxi] / 255.0f;
+                if (cov <= 0.0f) continue;
+                if (!dstTile) dstTile = dst.ensureTile(tx, ty).data();
+                T* p = dstTile + TileGrid<BPP, T>::tileOffset(x, y);
+                if (erase)
+                    erasePixel<BPP>(p, cov);
+                else
+                    blendSample<BPP>(p, ink, cov * colorAlpha, blend);
+            }
+        }
+    }
+}
+
+// The formats the tools can already write; a deeper one is instantiated here the day
+// the storage takes it.
+template void applyCoverage<4, uint8_t>(TileGrid<4, uint8_t>&, const TileGrid<1>&,
+                                     uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<4, uint16_t>(TileGrid<4, uint16_t>&, const TileGrid<1>&,
+                                         uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<4, Half>(TileGrid<4, Half>&, const TileGrid<1>&,
+                                     uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<4, float>(TileGrid<4, float>&, const TileGrid<1>&,
+                                     uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<5, uint8_t>(TileGrid<5, uint8_t>&, const TileGrid<1>&,
+                                     uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<5, uint16_t>(TileGrid<5, uint16_t>&, const TileGrid<1>&,
+                                         uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<5, Half>(TileGrid<5, Half>&, const TileGrid<1>&,
+                                     uint32_t, bool, const float*, BlendMode);
+template void applyCoverage<5, float>(TileGrid<5, float>&, const TileGrid<1>&,
+                                     uint32_t, bool, const float*, BlendMode);
+
+} // namespace prisma

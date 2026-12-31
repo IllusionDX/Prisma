@@ -1,0 +1,28 @@
+# Line endings: every text file is LF, in the index and on disk, whatever the platform
+# or core.autocrlf says - the attribute wins over the setting. One checkout is the same
+# bytes everywhere, and a diff is the change, not the endings.
+* text=auto eol=lf
+
+# Vendored third-party sources keep the endings their upstream ships: normalising them
+# turns a submodule bump into a tree-wide diff.
+vendor/** -text
+
+# Containers and images are not text, whatever their first bytes look like.
+*.sut binary
+*.clip binary
+*.c2f binary
+*.prisma binary
+*.abr binary
+*.gbr binary
+*.gih binary
+*.psd binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.tif binary
+*.tiff binary
+*.jxl binary
+*.ico binary
+*.bmp binary
+*.gif binary

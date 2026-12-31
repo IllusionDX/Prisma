@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Prisma.App.Controls"
+        x:Class="Prisma.App.Dialogs.CorrectionLayerWindow"
+        Title="Correction Layer"
+        Width="356"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource Brush.PanelBg}">
+  <Border BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+    <StackPanel>
+      <controls:StudioTitleBar x:Name="TitleBar" Title="Correction Layer" />
+
+      <StackPanel Margin="14,12" Spacing="9">
+        <!-- Hue / Saturation / Luminosity -->
+        <StackPanel x:Name="HslPanel" Spacing="8" IsVisible="False">
+          <controls:ScrubBar x:Name="HueScrub" Label="Hue" Minimum="-180" Maximum="180" Step="1" Suffix="°" Value="0" />
+          <controls:ScrubBar x:Name="SatScrub" Label="Saturation" Minimum="-100" Maximum="100" Step="1" Value="0" />
+          <controls:ScrubBar x:Name="LumScrub" Label="Luminosity" Minimum="-100" Maximum="100" Step="1" Value="0" />
+        </StackPanel>
+
+        <!-- Brightness / Contrast -->
+        <StackPanel x:Name="BcPanel" Spacing="8" IsVisible="False">
+          <controls:ScrubBar x:Name="BrightScrub" Label="Brightness" Minimum="-100" Maximum="100" Step="1" Value="0" />
+          <controls:ScrubBar x:Name="ContrastScrub" Label="Contrast" Minimum="-100" Maximum="100" Step="1" Value="0" />
+        </StackPanel>
+
+        <!-- Level Correction -->
+        <StackPanel x:Name="LevelsPanel" Spacing="8" IsVisible="False">
+          <controls:ScrubBar x:Name="InBlackScrub" Label="Input Black" Minimum="0" Maximum="250" Step="1" Value="0" />
+          <controls:ScrubBar x:Name="GammaScrub" Label="Gamma (Mid)" Minimum="0.1" Maximum="4.0" Step="0.05" Value="1.0" />
+          <controls:ScrubBar x:Name="InWhiteScrub" Label="Input White" Minimum="5" Maximum="255" Step="1" Value="255" />
+          <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,2" />
+          <controls:ScrubBar x:Name="OutBlackScrub" Label="Output Black" Minimum="0" Maximum="255" Step="1" Value="0" />
+          <controls:ScrubBar x:Name="OutWhiteScrub" Label="Output White" Minimum="0" Maximum="255" Step="1" Value="255" />
+        </StackPanel>
+      </StackPanel>
+
+      <Border Height="1" Background="{DynamicResource Brush.Border}" />
+      <DockPanel Margin="10" LastChildFill="False">
+        <Button DockPanel.Dock="Left" Classes="studio-footer" Content="Reset" MinWidth="68" Click="OnReset" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button Classes="studio-footer" Content="Cancel" MinWidth="72" IsCancel="True" Click="OnCancel" />
+          <Button Classes="studio-footer" Content="OK" MinWidth="72" IsDefault="True" Click="OnOk" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Window>

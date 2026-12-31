@@ -1,0 +1,173 @@
+#ifndef PRISMA_PAINT_BRUSH_H
+#define PRISMA_PAINT_BRUSH_H
+
+#include "paint/blend.h"
+#include "paint/texturemask.h"
+
+namespace prisma {
+
+// How the dabs of one stroke reach the layer.
+//
+// BuildUp composites every dab as it is stamped, so paint builds where dabs
+// overlap - the way Clip Studio, Photoshop and Krita's build-up mode behave, and
+// the only way a blend mode can mean anything mid-stroke (a multiply applied twice
+// is not a multiply applied once at twice the alpha).
+//
+// Wash accumulates the stroke into a mask first and composites it once, which is
+// what caps a stroke at its opacity however many times the hand passes over the
+// same place. Krita calls it wash; it is the exception, not the norm.
+enum class StrokeAccumulation {
+    BuildUp,
+    Wash,
+};
+
+// A round brush. Sizes are in image pixels; pressures and alphas are 0..1.
+struct Brush {
+    float size = 24.0f;        // diameter at full pressure
+    float hardness = 1.0f;     // 0 = soft falloff, 1 = hard edge (a pen tip)
+    float opacity = 1.0f;      // ceiling for the whole stroke
+    float flow = 1.0f;         // how much each dab deposits, under that ceiling
+    float spacing = 0.15f;     // stamp interval as a fraction of the radius
+    int antialias = 2;         // rim smoothing, indexed into kAntialiasBands
+    StrokeAccumulation accumulation = StrokeAccumulation::BuildUp;
+    // How the paint meets what is under it: the brush's own blend mode, which is what a
+    // .sut carries and what decides whether a Multiply dab multiplies.
+    BlendMode blend = BlendMode::Normal;
+    // The tip's own turn, in turns of a circle: the base rotation of a flat tip, and what
+    // an Angle curve adds to it (its output is the turn itself, so a curve on the random
+    // sensor makes a bristle and one on direction follows the stroke).
+    float angle = 0.0f;
+    // How far a dab may land from the stroke, as a fraction of its radius: the position
+    // scatter. An Angle-less Scatter curve multiplies it, so a curve on the random sensor
+    // spreads a line the way a spray does.
+    float scatter = 0.0f;
+    // The pattern the deposit is modulated by, and how it is read: `textureScale` is image
+    // pixels per texel, `textureAngle` turns it (in turns of a circle) and `textureDepth` is
+    // how much of the pattern the coverage takes - zero is a brush with no texture at all.
+    TextureMask texture;
+    float textureScale = 1.0f;
+    float textureAngle = 0.0f;
+    float textureDepth = 0.0f;
+    float textureBrightness = 0.0f;
+    float textureContrast = 0.0f;
+    bool textureEmphasizeDensity = false;
+    TextureBlendMode textureMode = TextureBlendMode::Multiply;
+    bool textureApplyPerPlot = false;
+
+    // Brush size & tip geometry (CSP Classic options)
+    bool atLeastOnePixel = false;
+    float thickness = 1.0f;        // 0.05..1.0 aspect ratio (1.0 = round)
+    int thicknessDirection = 0;    // 0 = horizontal squeeze, 1 = vertical squeeze
+    int flipHorizontal = 0;        // 0 = Off, 1 = Random, 2 = Reverse (alternating)
+    int flipVertical = 0;          // 0 = Off, 1 = Random, 2 = Reverse (alternating)
+    bool adjustDensityByGap = false;
+
+    // Color Jitter (per-dab and per-stroke HSL + sub-color mixing)
+    bool colorJitterPerDab = false;
+    float jitterHue = 0.0f;        // 0..1 (+/- 180 deg)
+    float jitterSaturation = 0.0f; // 0..1
+    float jitterLuminosity = 0.0f; // 0..1
+    float jitterSubColor = 0.0f;   // 0..1 mix with secondary color
+    bool colorJitterPerStroke = false;
+    float strokeJitterHue = 0.0f;
+    float strokeJitterSaturation = 0.0f;
+    float strokeJitterLuminosity = 0.0f;
+    float strokeJitterSubColor = 0.0f;
+
+    // Starting & Ending progressive stroke envelope
+    int startEndTarget = 0;        // 0 = None, 1 = Size, 2 = Opacity, 3 = Size & Opacity
+    bool startEnabled = false;
+    float startLength = 40.0f;     // pixels
+    bool endEnabled = false;
+    float endLength = 40.0f;       // pixels
+    bool startEndBySpeed = false;
+
+    // Ink -> Color Mixing (wet paint pickup & OKLab perceptual blending)
+    bool colorMixing = false;
+    int colorMixingMode = 0;       // 0 = Blend, 1 = Running color, 2 = Smear
+    float amountOfPaint = 0.75f;   // 0..1 foreground paint load
+    float densityOfPaint = 0.50f;  // 0..1 mixed dab opacity
+    float colorStretch = 0.35f;    // 0..1 pickup carry distance
+    bool perceptualMixing = true;  // true = OKLab, false = Standard sRGB
+
+    // Spraying Effect (multi-particle spray per step)
+    bool sprayingEnabled = false;
+    float particleSize = 8.0f;     // px diameter of each sprayed particle
+    bool particleSizeLinkBrush = false;
+    int particleDensity = 3;       // 1..12 particles per step
+    float sprayDeviation = 0.5f;   // 0..1 center-biased -> uniform -> ring-biased
+    bool particleDirectionRandom = true;
+
+    // Watercolor Edge (wet pigment rim halo)
+    bool watercolorEdge = false;
+    float watercolorRange = 3.0f;  // 1..12 px edge band width
+    float watercolorOpacity = 0.55f;
+    float watercolorDarkness = 0.45f;
+
+    // Block 3: 2 - Brush shape (Dual Brush)
+    bool dualBrushEnabled = false;
+    int dualBrushMode = 0;         // 0=Multiply, 1=Darken, 2=Subtract, 3=Height, 4=Overlay
+    float dualBrushSize = 24.0f;
+    bool dualLinkMainSize = true;
+    float dualHardness = 0.8f;
+    float dualThickness = 1.0f;
+    float dualAngle = 0.0f;        // turns (0..1)
+    float dualSpacing = 0.25f;
+    float dualScatter = 0.0f;
+
+    // Block 3: Erase & Anti-overflow & Correction extras
+    bool eraseAllLayers = false;
+    bool antiOverflow = false;
+    int antiOverflowTolerance = 32;
+    bool sharpAngles = false;
+    bool postCorrection = false;
+    int postCorrectionStrength = 2;
+
+    // The pattern as the engines hand it to the stamp loop.
+    DabTexture dabTexture() const {
+        return DabTexture{textureDepth > 0.0f && texture.valid() ? &texture : nullptr,
+                          textureScale, textureAngle, textureDepth,
+                          textureBrightness, textureContrast, textureEmphasizeDensity,
+                          textureMode, textureApplyPerPlot};
+    }
+};
+
+// Edge antialiasing, as a band in image pixels along the rim of a dab. Keeping
+// it in pixels rather than a fraction of the radius is what lets a big brush
+// stay crisp. None is the pixel-art setting.
+inline constexpr int kAntialiasCount = 4;
+inline constexpr float kAntialiasBands[kAntialiasCount] = {0.0f, 1.0f, 1.5f, 2.5f};
+
+// The soft falloff a brush gets from hardness grows with its radius only up to
+// here. Past this radius hardness stops widening the edge in pixels, so a 300px
+// brush at half hardness keeps the edge of a 128px one.
+inline constexpr float kSoftReferenceRadius = 64.0f;
+
+inline int antialiasLevel(int level) {
+    return level < 0 ? 0 : (level >= kAntialiasCount ? kAntialiasCount - 1 : level);
+}
+inline float antialiasBand(int level) { return kAntialiasBands[antialiasLevel(level)]; }
+
+// Coverage of a point `dist` pixels from the stamp center, 0..1.
+float brushCoverage(float dist, float radius, float hardness, float antialias = 0.0f);
+
+// One dab's coverage curve with its constants worked out once, for the stamping
+// loop. The loop has a squared distance for free, so taking that avoids a square
+// root and a divide per pixel: for a hard edge almost every pixel in the dab is
+// well inside, where the answer is simply 1.
+struct BrushDab {
+    float inner2 = 0.0f;   // at or inside this, coverage is 1
+    float outer2 = 0.0f;   // at or beyond this, coverage is 0
+    float mid = 0.0f;
+    float band = 0.0f;
+    float scale = 1.0f;    // optical attenuation for sub-pixel radii (< band / 2)
+    bool linear = false;   // true for geometric AA rim, false for soft-hardness falloff
+
+    float coverage(float dist2) const;
+};
+
+BrushDab makeBrushDab(float radius, float hardness, float antialias);
+
+} // namespace prisma
+
+#endif // PRISMA_PAINT_BRUSH_H

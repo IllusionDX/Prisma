@@ -1,0 +1,12 @@
+<!-- Presentation layer: ViewModels (CommunityToolkit.Mvvm).
+     Depends on Prisma.Application and Prisma.Engine. Zero Avalonia dependencies. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Prisma.Application\Prisma.Application.csproj" />
+    <ProjectReference Include="..\Prisma.Engine\Prisma.Engine.csproj" />
+  </ItemGroup>
+</Project>

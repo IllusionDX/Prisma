@@ -1,0 +1,104 @@
+#version 460 core
+
+// Cross-platform Vulkan 1.1 Compute Shader (SPIR-V 1.3) for 100% DEVICE_LOCAL VRAM
+// GPU-to-GPU stroke commit.
+//
+// Reads coverage directly from the brush rasterizer's DEVICE_LOCAL StrokeMaskPool
+// and bakes it straight into the compositor's persistent DEVICE_LOCAL LayerTilePool
+// with ZERO PCIe readback of the stroke mask and ZERO CPU pixel blending!
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+struct CommitJob {
+    uint layerTileSlot;   // slot in layerTiles[] (64x64 RGBA8 = 4096 packed uints)
+    uint strokeMaskSlot;  // slot in strokeMaskWords[] (64x64 R8 = 1024 packed uints)
+    uint pad0;
+    uint pad1;
+};
+
+layout(set = 0, binding = 0, std430) readonly buffer CommitJobBuffer {
+    CommitJob jobs[];
+};
+
+layout(set = 0, binding = 1, std430) readonly buffer StrokeMaskPool {
+    uint strokeMaskWords[];
+};
+
+layout(set = 0, binding = 2, std430) buffer LayerTilePool {
+    uint layerTiles[];
+};
+
+layout(push_constant) uniform PushConstants {
+    uint jobCount;
+    uint colorRgba; // r | (g << 8) | (b << 16) | (a << 24)
+    uint erase;     // 0 = straight-alpha srcOver, 1 = erase alpha
+    uint pad0;
+} pc;
+
+vec4 unpackRgba8(uint packed) {
+    return vec4(
+        float((packed >>  0u) & 0xFFu),
+        float((packed >>  8u) & 0xFFu),
+        float((packed >> 16u) & 0xFFu),
+        float((packed >> 24u) & 0xFFu)
+    ) * (1.0 / 255.0);
+}
+
+void main() {
+    uint jobIdx = gl_WorkGroupID.z;
+    if (jobIdx >= pc.jobCount) return;
+
+    uint lx = gl_GlobalInvocationID.x; // 0..63
+    uint ly = gl_GlobalInvocationID.y; // 0..63
+    if (lx >= 64u || ly >= 64u) return;
+
+    CommitJob job = jobs[jobIdx];
+
+    uint wordIdx = job.strokeMaskSlot * 1024u + ly * 16u + (lx >> 2u);
+    uint shift = (lx & 3u) * 8u;
+    uint covByte = (strokeMaskWords[wordIdx] >> shift) & 0xFFu;
+    if (covByte == 0u) return;
+
+    float cov = float(covByte) * (1.0 / 255.0);
+    uint dstIdx = job.layerTileSlot * 4096u + ly * 64u + lx;
+    uint dstPacked = layerTiles[dstIdx];
+
+    if (pc.erase != 0u) {
+        // Mirrors erasePixel<4, uint8_t> in pixelops.h: only alpha scales down.
+        float da = float((dstPacked >> 24u) & 0xFFu);
+        // Rounded, like erasePixel<4, uint8_t> in pixelops.h: a faint eraser has to take a
+        // level away on average instead of losing every pass below one level.
+        uint a8 = uint(round(clamp(da * (1.0 - cov), 0.0, 255.0)));
+        layerTiles[dstIdx] = (dstPacked & 0x00FFFFFFu) | (a8 << 24u);
+        return;
+    }
+
+    // Mirrors srcOverPixel in blend.h on 8-bit straight RGBA.
+    vec4 ink = unpackRgba8(pc.colorRgba);
+    float sa = cov * ink.a;
+    if (sa <= 0.0) return;
+
+    if (sa >= 1.0) {
+        layerTiles[dstIdx] = (pc.colorRgba & 0x00FFFFFFu) | 0xFF000000u;
+        return;
+    }
+
+    vec4 dst = unpackRgba8(dstPacked);
+    float da = dst.a;
+    float oa = sa + da * (1.0 - sa);
+    float w = da * (1.0 - sa);
+
+    uint r = (dstPacked >>  0u) & 0xFFu;
+    uint g = (dstPacked >>  8u) & 0xFFu;
+    uint b = (dstPacked >> 16u) & 0xFFu;
+    if (oa > 0.0) {
+        vec3 rgb = (ink.rgb * sa + dst.rgb * w) / oa;
+        r = uint(clamp(rgb.r * 255.0, 0.0, 255.0));
+        g = uint(clamp(rgb.g * 255.0, 0.0, 255.0));
+        b = uint(clamp(rgb.b * 255.0, 0.0, 255.0));
+    }
+    // Rounded, like srcOverPixel in blend.h: a build-up stroke with a faint flow lands one
+    // level at a time, and truncating that level away kept a light touch from painting.
+    uint a = uint(round(clamp(oa * 255.0, 0.0, 255.0)));
+    layerTiles[dstIdx] = r | (g << 8u) | (b << 16u) | (a << 24u);
+}

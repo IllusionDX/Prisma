@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prisma.Presentation.ViewModels"
+             xmlns:tools="using:Prisma.Application.Tools"
+             xmlns:controls="using:Prisma.App.Controls"
+             xmlns:conv="using:Prisma.App.Converters"
+             x:Class="Prisma.App.Shell.ToolStripView"
+             x:DataType="vm:WorkspaceViewModel">
+  <!-- Ultra-tight 28px flush vertical tool bar (zero wasted side margin!) -->
+  <Border Width="28"
+          Background="{DynamicResource Brush.PanelBg}"
+          BorderBrush="{DynamicResource Brush.Border}"
+          BorderThickness="0,0,1,0"
+          Padding="0,2">
+    <DockPanel LastChildFill="False">
+      <StackPanel DockPanel.Dock="Top" Spacing="1">
+        <Button Classes="tool-icon" Classes.active="{Binding IsUnifiedBrushActive}"
+                ToolTip.Tip="Brush (B) — Folder shortcuts (P, N, A, …) also switch brushes"
+                Command="{Binding ActivateBrushToolCommand}">
+          <controls:PrismaIcon Kind="Brush" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsEraserToolActive}"
+                ToolTip.Tip="Eraser Mode Toggle (E) — Converts active brush to eraser"
+                Command="{Binding ToggleEraserModeCommand}">
+          <controls:PrismaIcon Kind="Eraser" Size="15" />
+        </Button>
+
+        <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="3,2" />
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsFillTool}"
+                ToolTip.Tip="Fill (G)"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.Fill}">
+          <controls:PrismaIcon Kind="Fill" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsGradientTool}"
+                ToolTip.Tip="Gradient (Shift+G) — Drag on canvas or Layer Mask (Shift: 15° snap)"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.Gradient}">
+          <controls:PrismaIcon Kind="Gradient" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsMagicFillTool}"
+                ToolTip.Tip="Magic Fill Brush (W) — Flat lineart regions in one pass"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.MagicFill}">
+          <controls:PrismaIcon Kind="MagicFill" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsEyedropperTool}"
+                ToolTip.Tip="Eyedropper (I / Alt+Click)"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.Eyedropper}">
+          <controls:PrismaIcon Kind="Eyedropper" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsLiquifyTool}"
+                ToolTip.Tip="Liquify (J) — Multi-Layer Warp"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.Liquify}">
+          <controls:PrismaIcon Kind="Liquify" Size="15" />
+        </Button>
+
+        <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="3,2" />
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsSelectRectTool}"
+                ToolTip.Tip="Rectangle Select (M) — Shift: Add, Alt: Subtract"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.SelectRect}">
+          <controls:PrismaIcon Kind="SelectRect" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsSelectLassoTool}"
+                ToolTip.Tip="Lasso Select (L) — Shift: Add, Alt: Subtract"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.SelectLasso}">
+          <controls:PrismaIcon Kind="SelectLasso" Size="15" />
+        </Button>
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsSelectWandTool}"
+                ToolTip.Tip="Magic Wand (Shift+W) — Contiguous color selection"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.SelectWand}">
+          <controls:PrismaIcon Kind="SelectWand" Size="15" />
+        </Button>
+
+        <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="3,2" />
+
+        <Button Classes="tool-icon" Classes.active="{Binding IsHandTool}"
+                ToolTip.Tip="Hand / Pan (H / Space)"
+                Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.Hand}">
+          <controls:PrismaIcon Kind="Hand" Size="15" />
+        </Button>
+      </StackPanel>
+
+      <!-- Compact bottom FG / BG color switcher -->
+      <Button DockPanel.Dock="Bottom" Width="26" Height="26" Padding="2"
+              Focusable="False" Background="Transparent" BorderThickness="0" CornerRadius="1"
+              HorizontalAlignment="Center"
+              Command="{Binding Color.SwapColorsCommand}"
+              ToolTip.Tip="Swap Foreground / Background (X), D to reset">
+        <Grid Width="20" Height="20">
+          <Border Width="12" Height="12" CornerRadius="1"
+                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                  BorderBrush="#555555" BorderThickness="1"
+                  Background="{Binding Color.BackgroundColor, Converter={x:Static conv:ColorRgbaToBrushConverter.Instance}}" />
+          <Border Width="13" Height="13" CornerRadius="1"
+                  HorizontalAlignment="Left" VerticalAlignment="Top"
+                  BorderBrush="#A0A0A0" BorderThickness="1"
+                  Background="{Binding Color.ActiveColor, Converter={x:Static conv:ColorRgbaToBrushConverter.Instance}}" />
+        </Grid>
+      </Button>
+    </DockPanel>
+  </Border>
+</UserControl>

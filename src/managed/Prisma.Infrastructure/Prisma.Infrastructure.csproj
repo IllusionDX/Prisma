@@ -1,0 +1,12 @@
+<!-- Infrastructure layer: implements Prisma.Application ports over native engine and OS services. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Prisma.Application\Prisma.Application.csproj" />
+    <ProjectReference Include="..\Prisma.Engine\Prisma.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- The factory brush presets: one .ptl per sub-tool, embedded so a single-file build keeps them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Presets\**\*.ptl" />
+  </ItemGroup>
+</Project>

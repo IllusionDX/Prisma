@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "tool": "fill",
+  "name": "Bucket",
+  "values": {
+    "antialias": 2,
+    "fillTolerance": 32
+  },
+  "visible": [
+    "antialias",
+    "fillTolerance"
+  ]
+}

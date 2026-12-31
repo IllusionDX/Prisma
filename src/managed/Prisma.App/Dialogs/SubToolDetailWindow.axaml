@@ -1,0 +1,938 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Prisma.Presentation.ViewModels"
+        xmlns:controls="using:Prisma.App.Controls"
+        x:Class="Prisma.App.Dialogs.SubToolDetailWindow"
+        x:DataType="vm:WorkspaceViewModel"
+        Title="{Binding Brush.ActiveSubToolName, StringFormat='Sub Tool Detail — {0}'}"
+        Width="860"
+        Height="580"
+        MinWidth="640"
+        MinHeight="460"
+        CanResize="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource Brush.PanelBg}">
+  <Border BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+  <DockPanel LastChildFill="True">
+    <controls:StudioTitleBar DockPanel.Dock="Top"
+                             Title="{Binding Brush.ActiveSubToolName, StringFormat='Sub Tool Detail — {0}'}"
+                             ShowMaximize="True" />
+    <!-- Top real engine-rendered split light/dark stroke preview banner -->
+    <controls:EngineBrushPreviewControl x:Name="EngineStrokePreview"
+                                        DockPanel.Dock="Top"
+                                        Height="68"
+                                        Mode="StrokeBanner"
+                                        SubToolLabel="{Binding Brush.ActiveSubToolName}" />
+
+    <!-- Bottom footer: Reset / Save defaults + Scratchpad toggle -->
+    <Border DockPanel.Dock="Bottom" Height="36" Background="{DynamicResource Brush.Chrome}"
+            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0"
+            Padding="8,5">
+      <DockPanel LastChildFill="False">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
+          <Button Classes="studio-footer"
+                  Command="{Binding Brush.ResetActiveSubToolCommand}"
+                  Content="Reset all settings to default" />
+          <Button Classes="studio-footer"
+                  Command="{Binding Brush.SaveActiveSubToolDefaultCommand}"
+                  Content="Save all settings as default" />
+        </StackPanel>
+        <ToggleButton x:Name="ScratchpadToggle" DockPanel.Dock="Right"
+                      Classes="studio-chip"
+                      IsChecked="True"
+                      IsCheckedChanged="OnScratchpadToggled"
+                      Content="Scratchpad" />
+      </DockPanel>
+    </Border>
+
+    <!-- Main 3-column Studio body: Categories | Parameter Inspector | Live Scratchpad -->
+    <Grid x:Name="StudioBodyGrid" ColumnDefinitions="148,*,Auto">
+      <!-- Column 0: Left Studio Categories Sidebar (CSP hierarchy) -->
+      <Border Grid.Column="0" Background="{DynamicResource Brush.Chrome}"
+              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,6" Spacing="1">
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsBrushSizeCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.BrushSize}"
+                    Content="Brush Size" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsInkCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.Ink}"
+                    Content="Ink" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsColorJitterCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.ColorJitter}"
+                    Content="Color Jitter" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsAntiAliasingCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.AntiAliasing}"
+                    Content="Anti-aliasing" />
+
+            <!-- CSP-style Brush Shape group header + indented sub-categories -->
+            <TextBlock Text="Brush shape" FontSize="10.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Brush.Muted}"
+                       Margin="10,8,8,2" />
+            <Button Classes="detail-cat" Padding="20,5,8,5"
+                    Classes.active="{Binding Brush.IsBrushTipCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.BrushTip}"
+                    Content="Brush tip" />
+            <Button Classes="detail-cat" Padding="20,5,8,5"
+                    Classes.active="{Binding Brush.IsSprayingCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.Spraying}"
+                    Content="Spraying effect" />
+            <Button Classes="detail-cat" Padding="20,5,8,5"
+                    Classes.active="{Binding Brush.IsStrokeCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.Stroke}"
+                    Content="Stroke" />
+            <Button Classes="detail-cat" Padding="20,5,8,5"
+                    Classes.active="{Binding Brush.IsTextureCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.Texture}"
+                    Content="Texture" />
+
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsDualBrushCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.DualBrush}"
+                    Content="2 - Brush shape" />
+
+            <Border Height="1" Background="{DynamicResource Brush.BorderSubtle}" Margin="8,6" />
+
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsWatercolorEdgeCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.WatercolorEdge}"
+                    Content="Watercolor edge" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsEraseCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.Erase}"
+                    Content="Erase" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsCorrectionCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.Correction}"
+                    Content="Correction" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsStartingAndEndingCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.StartingAndEnding}"
+                    Content="Starting and ending" />
+            <Button Classes="detail-cat"
+                    Classes.active="{Binding Brush.IsAntiOverflowCategory}"
+                    Command="{Binding Brush.SelectDetailCategoryCommand}"
+                    CommandParameter="{x:Static vm:SubToolDetailCategory.AntiOverflow}"
+                    Content="Anti-overflow" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Column 1: Parameter Inspector + bottom Parameter Help box -->
+      <DockPanel Grid.Column="1" LastChildFill="True">
+        <!-- Category header description -->
+        <Border DockPanel.Dock="Top" Padding="12,8"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
+                Background="{DynamicResource Brush.PanelHeader}">
+          <TextBlock Text="{Binding Brush.CategoryDescription}"
+                     Foreground="{DynamicResource Brush.Text}" FontSize="11" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- Bottom CSP Parameter Help box -->
+        <Border DockPanel.Dock="Bottom" Height="68" Padding="10,7"
+                Background="{DynamicResource Brush.Chrome}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="26,*" ColumnSpacing="8">
+            <Border Grid.Column="0" Width="22" Height="22" CornerRadius="3"
+                    Background="{DynamicResource Brush.Muted}" VerticalAlignment="Top" Margin="0,1,0,0">
+              <TextBlock Text="i" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Brush.Chrome}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2">
+              <TextBlock Text="{Binding Brush.HelpTitle}" FontSize="11" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Brush.Text}" />
+              <TextBlock Text="{Binding Brush.HelpDescription}" FontSize="10.5"
+                         Foreground="{DynamicResource Brush.Muted}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Parameter rows for selected category -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="12,10" Spacing="8">
+
+            <!-- 1. BRUSH SIZE -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsBrushSizeCategory}">
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Brush Size|Maximum diameter of the brush stroke at full pen pressure (1–1000 px).">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowSize}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Brush Size" Minimum="1" Maximum="1000" Step="1" Suffix=" px"
+                                   Value="{Binding Brush.Size}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="At least 1 pixel|Clamps minimum dab diameter to 1 px even at ultra-light pen pressure so hairlines never break up.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="At least 1 pixel"
+                          IsChecked="{Binding Brush.AtLeastOnePixel}" />
+              </Grid>
+
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="6">
+                  <DockPanel LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Classes="studio-section-title" Text="Size Dynamics" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                      <Button Classes="studio-chip" Content="Linear" Click="OnSizeCurveLinear" />
+                      <Button Classes="studio-chip" Content="Soft" Click="OnSizeCurveSoft" />
+                      <Button Classes="studio-chip" Content="G-Pen" Click="OnSizeCurveGPen" />
+                    </StackPanel>
+                  </DockPanel>
+
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Pressure → Size|Modulates brush diameter dynamically from pen pressure using the curve below.">
+                    <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowPressureSize}"
+                                  ToolTip.Tip="Show in Tool Property">
+                      <controls:PrismaIcon Kind="Eye" Size="11" />
+                    </ToggleButton>
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Pen pressure affects size"
+                              IsChecked="{Binding Brush.PressureSize}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="24,*" IsEnabled="{Binding Brush.PressureSize}" PointerEntered="OnParamHover"
+                        Tag="Min Size|Minimum brush size percentage at zero pressure. Set to 0% for razor-sharp Clip Studio needle tips.">
+                    <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowMinSize}"
+                                  ToolTip.Tip="Show in Tool Property">
+                      <controls:PrismaIcon Kind="Eye" Size="11" />
+                    </ToggleButton>
+                    <controls:ScrubBar Grid.Column="1" Label="Min Size" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.PressureSizeMinPercent}" />
+                  </Grid>
+
+                  <controls:PressureCurveControl x:Name="SizeCurveEditor"
+                                                 Height="118"
+                                                 IsEnabled="{Binding Brush.PressureSize}"
+                                                 PointerEntered="OnParamHover"
+                                                 Tag="Size Pressure Curve|Click curve to add point, drag to shape pressure-to-size response, right-click or double-click to remove." />
+
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Velocity → Size|Narrows brush size during fast flicks and widens on slow strokes.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Velocity (Speed) affects size"
+                              IsChecked="{Binding Brush.SpeedSize}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Random Size Jitter|Randomly varies each dab's diameter for organic bristle and chalk edges.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <controls:ScrubBar Grid.Column="1" Label="Size Jitter" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.SizeJitter}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 2. INK -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsInkCategory}">
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Opacity|Overall opacity ceiling of the stroke.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowOpacity}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Opacity" Minimum="1" Maximum="100" Step="1" Suffix="%"
+                                   ShowCheckerboard="True" Value="{Binding Brush.OpacityPercent}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Flow (Brush density)|Amount of ink deposited by each individual dab before reaching the stroke opacity ceiling.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowFlow}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Flow" Minimum="1" Maximum="100" Step="1" Suffix="%"
+                                   Value="{Binding Brush.FlowPercent}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,90,*" PointerEntered="OnParamHover"
+                    Tag="Blending Mode|How each dab blends with existing pixels on the active layer (Normal, Multiply, Screen, Overlay, Add, etc.).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Blending mode" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.BrushBlendModes}"
+                          SelectedIndex="{Binding Brush.BlendMode}" />
+              </Grid>
+
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Color Mixing|Samples and mixes existing paint on the active layer in real time (Blend, Running color, or Smear).">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Color mixing"
+                              IsChecked="{Binding Brush.ColorMixing}" />
+                  </Grid>
+                  <StackPanel Spacing="6" IsEnabled="{Binding Brush.ColorMixing}">
+                    <Grid ColumnDefinitions="90,*">
+                      <TextBlock Grid.Column="0" Classes="muted" Text="Mode" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="1" Classes="studio-combo"
+                                ItemsSource="{Binding Brush.ColorMixingModes}"
+                                SelectedIndex="{Binding Brush.ColorMixingMode}" />
+                    </Grid>
+                    <controls:ScrubBar Label="Amount of paint" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.AmountOfPaint}" />
+                    <controls:ScrubBar Label="Density of paint" Minimum="2" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.DensityOfPaint}" />
+                    <controls:ScrubBar Label="Color stretch" Minimum="0" Maximum="98" Step="1" Suffix="%"
+                                       Value="{Binding Brush.ColorStretch}" />
+                    <Grid ColumnDefinitions="90,*">
+                      <TextBlock Grid.Column="0" Classes="muted" Text="Mixing mode" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="1" Classes="studio-combo"
+                                ItemsSource="{Binding Brush.MixingColorSpaces}"
+                                SelectedIndex="{Binding Brush.SelectedMixingSpaceIndex}" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="6">
+                  <DockPanel LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Classes="studio-section-title" Text="Opacity Dynamics" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                      <Button Classes="studio-chip" Content="Linear" Click="OnOpacityCurveLinear" />
+                      <Button Classes="studio-chip" Content="Soft" Click="OnOpacityCurveSoft" />
+                      <Button Classes="studio-chip" Content="Firm" Click="OnOpacityCurveFirm" />
+                    </StackPanel>
+                  </DockPanel>
+
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Pressure → Opacity|Modulates ink density from pen pressure. Keep OFF on pens for solid black ink tips.">
+                    <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowPressureOpacity}"
+                                  ToolTip.Tip="Show in Tool Property">
+                      <controls:PrismaIcon Kind="Eye" Size="11" />
+                    </ToggleButton>
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Pen pressure affects opacity"
+                              IsChecked="{Binding Brush.PressureOpacity}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="24,*" IsEnabled="{Binding Brush.PressureOpacity}" PointerEntered="OnParamHover"
+                        Tag="Min Opacity|Minimum ink opacity percentage at the lightest pen touch.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <controls:ScrubBar Grid.Column="1" Label="Min Opacity" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.PressureOpacityMinPercent}" />
+                  </Grid>
+
+                  <controls:PressureCurveControl x:Name="OpacityCurveEditor"
+                                                 Height="110"
+                                                 IsEnabled="{Binding Brush.PressureOpacity}"
+                                                 PointerEntered="OnParamHover"
+                                                 Tag="Opacity Pressure Curve|Shape how lightly or firmly ink density builds up with pen pressure." />
+
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Velocity → Opacity|Thins ink density slightly on rapid strokes.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Velocity (Speed) affects opacity"
+                              IsChecked="{Binding Brush.SpeedOpacity}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Opacity Jitter|Randomly varies opacity per dab for dry-brush and charcoal feel.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <controls:ScrubBar Grid.Column="1" Label="Opacity Jitter" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.OpacityJitter}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 2b. COLOR JITTER -->
+            <StackPanel Spacing="8" IsVisible="{Binding Brush.IsColorJitterCategory}">
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Change brush tip color|Varies color on every stamped dab along the stroke (great for foliage, paint, and painterly texture).">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Change brush tip color (per dab)"
+                              IsChecked="{Binding Brush.ColorJitterPerDab}" />
+                  </Grid>
+                  <StackPanel Spacing="6" IsEnabled="{Binding Brush.ColorJitterPerDab}">
+                    <controls:ScrubBar Label="Hue" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.JitterHue}" />
+                    <controls:ScrubBar Label="Saturation" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.JitterSaturation}" />
+                    <controls:ScrubBar Label="Luminosity" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.JitterLuminosity}" />
+                    <controls:ScrubBar Label="Blend with sub color" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.JitterSubColor}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Randomize per stroke|Picks a fresh color shift once at the start of each new stroke.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Randomize per stroke"
+                              IsChecked="{Binding Brush.ColorJitterPerStroke}" />
+                  </Grid>
+                  <StackPanel Spacing="6" IsEnabled="{Binding Brush.ColorJitterPerStroke}">
+                    <controls:ScrubBar Label="Hue" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.StrokeJitterHue}" />
+                    <controls:ScrubBar Label="Saturation" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.StrokeJitterSaturation}" />
+                    <controls:ScrubBar Label="Luminosity" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.StrokeJitterLuminosity}" />
+                    <controls:ScrubBar Label="Blend with sub color" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.StrokeJitterSubColor}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 3. ANTI-ALIASING -->
+            <StackPanel Spacing="10" IsVisible="{Binding Brush.IsAntiAliasingCategory}">
+              <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                    Tag="Anti-aliasing|Edge smoothing level: None (pixel art), Weak (1.0 px), Middle (1.5 px), or Strong (2.5 px).">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowAntialias}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <TextBlock Grid.Column="1" Classes="muted" Text="Anti-aliasing" VerticalAlignment="Center" />
+                <controls:AntialiasStripControl Grid.Column="2" Level="{Binding Brush.Antialias}" />
+              </Grid>
+
+              <Border Classes="studio-card" Padding="8">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="studio-section-title" Text="Tip Edge Preview" />
+                  <controls:EngineBrushPreviewControl x:Name="AaTipPreview" Height="104" Mode="TipDab" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 4. BRUSH TIP -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsBrushTipCategory}">
+              <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                    Tag="Tip Shape|Choose parametric Circle or a Material bitmap tip (Flat Chisel, Acrylic Bristle, Chalk, Dry Sumi, Charcoal, Star).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Tip shape" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.BuiltInTipNames}"
+                          SelectedIndex="{Binding Brush.SelectedTipIndex}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" IsEnabled="{Binding Brush.IsCircleTip}" PointerEntered="OnParamHover"
+                    Tag="Hardness|Edge sharpness of the round brush tip. 100% is a crisp ink nib; lower values create a soft airbrush falloff.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowHardness}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Hardness" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                   Value="{Binding Brush.HardnessPercent}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Thickness|Flattens the brush tip into a calligraphy chisel or flat bristle (5% = razor flat, 100% = full round).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <controls:ScrubBar Grid.Column="1" Label="Thickness" Minimum="5" Maximum="100" Step="1" Suffix="%"
+                                   Value="{Binding Brush.ThicknessPercent}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                    Tag="Thickness Direction|Axis along which Thickness compresses the brush tip (Horizontal or Vertical).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Direction" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.ThicknessDirections}"
+                          SelectedIndex="{Binding Brush.ThicknessDirection}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Angle|Base rotation angle of the brush tip in degrees.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowAngle}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Angle" Minimum="0" Maximum="360" Step="1" Suffix="°"
+                                   Value="{Binding Brush.AngleDegrees}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Direction of Line|Rotates the brush tip dynamically to follow the stroke travel direction.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Follow stroke direction"
+                          IsChecked="{Binding Brush.AngleFollowDirection}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Angle Jitter|Randomly rotates each stamped dab for organic grain and bristle variation.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <controls:ScrubBar Grid.Column="1" Label="Angle Jitter" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                   Value="{Binding Brush.AngleJitter}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                    Tag="Flip Horizontal|Flips material brush tips horizontally per dab (Off, Random, or Alternating Reverse).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Flip horiz." VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.FlipModes}"
+                          SelectedIndex="{Binding Brush.FlipHorizontal}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                    Tag="Flip Vertical|Flips material brush tips vertically per dab (Off, Random, or Alternating Reverse).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Flip vert." VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.FlipModes}"
+                          SelectedIndex="{Binding Brush.FlipVertical}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Adjust brush density by gap|Automatically compensates per-dab flow when Gap (spacing) changes so stroke density stays uniform.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Adjust brush density by gap"
+                          IsChecked="{Binding Brush.AdjustDensityByGap}" />
+              </Grid>
+
+              <Border Classes="studio-card" Padding="8">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="studio-section-title" Text="Brush Tip Preview" />
+                  <controls:EngineBrushPreviewControl x:Name="TipShapePreview" Height="104" Mode="TipDab" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 5. SPRAYING EFFECT -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsSprayingCategory}">
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Spraying Effect|Spawns multiple individual brush tip particles distributed across the brush diameter at each step.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Spraying effect"
+                              IsChecked="{Binding Brush.SprayingEnabled}" />
+                  </Grid>
+                  <StackPanel Spacing="6" IsEnabled="{Binding Brush.SprayingEnabled}">
+                    <controls:ScrubBar Label="Particle size" Minimum="1" Maximum="200" Step="1" Suffix=" px"
+                                       Value="{Binding Brush.ParticleSize}" />
+                    <CheckBox Classes="studio-check" Content="Link particle size to Brush Size"
+                              IsChecked="{Binding Brush.ParticleSizeLinkBrush}" />
+                    <controls:ScrubBar Label="Particle density" Minimum="1" Maximum="12" Step="1"
+                                       Value="{Binding Brush.ParticleDensity}" />
+                    <controls:ScrubBar Label="Spray deviation" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.SprayDeviation}" />
+                    <CheckBox Classes="studio-check" Content="Randomize particle direction"
+                              IsChecked="{Binding Brush.ParticleDirectionRandom}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Scatter (Spray Deviation)|Randomly offsets dabs away from the stroke centerline as a percentage of brush radius.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowScatter}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Scatter" Minimum="0" Maximum="200" Step="1" Suffix="%"
+                                   Value="{Binding Brush.ScatterPercent}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Pressure → Scatter|Increases spray spread radius as you press harder with the stylus.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Pen pressure affects scatter"
+                          IsChecked="{Binding Brush.PressureScatter}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Scatter Jitter|Randomizes the scatter distance envelope per dab for more irregular spray clusters.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <controls:ScrubBar Grid.Column="1" Label="Scatter Jitter" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                   Value="{Binding Brush.ScatterJitter}" />
+              </Grid>
+            </StackPanel>
+
+            <!-- 6. STROKE -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsStrokeCategory}">
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Gap (Spacing)|Distance between stamped brush tips as a fraction of diameter. Smaller values draw smoother curves.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowSpacing}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Gap" Minimum="0.02" Maximum="1.50" Step="0.01" Decimals="2"
+                                   Value="{Binding Brush.Spacing}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <Button Classes="studio-chip" Content="Narrow (0.06)" Click="OnGapNarrow" />
+                  <Button Classes="studio-chip" Content="Normal (0.15)" Click="OnGapNormal" />
+                  <Button Classes="studio-chip" Content="Wide (0.45)" Click="OnGapWide" />
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Blend brush tips with Darken|Caps overlapping dabs inside a single stroke at the brush opacity (Wash mode) instead of building up.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowBlendTipsDarken}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Blend brush tips with Darken"
+                          IsChecked="{Binding Brush.WashMode}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Centripetal Catmull-Rom|Uses centripetal Catmull-Rom interpolation to eliminate overshoots and loops on sharp flicks.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Centripetal Catmull-Rom curve interpolation"
+                          IsChecked="{Binding Brush.CentripetalSpline}" />
+              </Grid>
+            </StackPanel>
+
+            <!-- 7. TEXTURE -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsTextureCategory}">
+              <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                    Tag="Paper Texture|Seamless canvas-locked paper grain or pattern that modulates brush coverage.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Texture" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.BuiltInTextureNames}"
+                          SelectedIndex="{Binding Brush.SelectedTextureIndex}" />
+              </Grid>
+
+              <StackPanel Spacing="7" IsEnabled="{Binding Brush.HasTexture}">
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Texture Density|How strongly the paper grain modulates the deposited ink (0% = none, 100% = full tooth).">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Texture density" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                     Value="{Binding Brush.TextureDepthPercent}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Scale Ratio|Size of the paper grain in percent (25% = fine micro-grain, 400% = coarse canvas).">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Scale ratio" Minimum="25" Maximum="400" Step="5" Suffix="%"
+                                     Value="{Binding Brush.TextureScalePercent}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Rotation Angle|Rotates the tiled texture pattern across the canvas in degrees.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Rotation angle" Minimum="0" Maximum="360" Step="1" Suffix="°"
+                                     Value="{Binding Brush.TextureAngle}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Invert Texture|Swaps the light peaks and dark valleys of the paper grain pattern.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <CheckBox Grid.Column="1" Classes="studio-check" Content="Invert texture"
+                            IsChecked="{Binding Brush.TextureInvert}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Emphasize Density|Applies an S-curve contrast boost to deepen paper valleys and sharpen tooth highlights.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <CheckBox Grid.Column="1" Classes="studio-check" Content="Emphasize density"
+                            IsChecked="{Binding Brush.TextureEmphasizeDensity}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Texture Brightness|Shifts the overall brightness of the paper pattern (-100 to +100).">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Brightness" Minimum="-100" Maximum="100" Step="1"
+                                     Value="{Binding Brush.TextureBrightness}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Texture Contrast|Expands or softens the contrast between paper grain peaks and valleys (-100 to +100).">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Contrast" Minimum="-100" Maximum="100" Step="1"
+                                     Value="{Binding Brush.TextureContrast}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,84,*" PointerEntered="OnParamHover"
+                      Tag="Texture Mode|How the paper pattern combines with dab coverage (Normal, Multiply, Subtract, Compare density, or Height).">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <TextBlock Grid.Column="1" Classes="muted" Text="Texture mode" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="2" Classes="studio-combo"
+                            ItemsSource="{Binding Brush.TextureBlendModes}"
+                            SelectedIndex="{Binding Brush.TextureMode}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Apply by Each Plot|Stamps the texture anchored to each individual dab instead of locked to the canvas coordinates.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <CheckBox Grid.Column="1" Classes="studio-check" Content="Apply by each plot"
+                            IsChecked="{Binding Brush.TextureApplyPerPlot}" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- 7a. 2 - BRUSH SHAPE (DUAL BRUSH) -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsDualBrushCategory}">
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Dual Brush|Combines a secondary brush tip and mask onto the main brush stroke for rich textured paint and ink effects.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Dual brush"
+                              IsChecked="{Binding Brush.DualBrushEnabled}" />
+                  </Grid>
+                  <StackPanel Spacing="6" IsEnabled="{Binding Brush.DualBrushEnabled}">
+                    <Grid ColumnDefinitions="90,*">
+                      <TextBlock Grid.Column="0" Classes="muted" Text="Mode" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="1" Classes="studio-combo"
+                                ItemsSource="{Binding Brush.DualBrushModes}"
+                                SelectedIndex="{Binding Brush.DualBrushMode}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="90,*">
+                      <TextBlock Grid.Column="0" Classes="muted" Text="2-Tip shape" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="1" Classes="studio-combo"
+                                ItemsSource="{Binding Brush.BuiltInTipNames}"
+                                SelectedIndex="{Binding Brush.SelectedDualTipIndex}" />
+                    </Grid>
+                    <controls:ScrubBar Label="2-Brush Size" Minimum="1" Maximum="500" Step="1" Suffix=" px"
+                                       Value="{Binding Brush.DualBrushSize}" />
+                    <CheckBox Classes="studio-check" Content="Link to main brush size"
+                              IsChecked="{Binding Brush.DualLinkMainSize}" />
+                    <controls:ScrubBar Label="2-Hardness" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.DualHardnessPercent}" />
+                    <controls:ScrubBar Label="2-Thickness" Minimum="5" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.DualThicknessPercent}" />
+                    <controls:ScrubBar Label="2-Angle" Minimum="0" Maximum="360" Step="1" Suffix="°"
+                                       Value="{Binding Brush.DualAngleDegrees}" />
+                    <controls:ScrubBar Label="2-Scatter" Minimum="0" Maximum="200" Step="1" Suffix="%"
+                                       Value="{Binding Brush.DualScatterPercent}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 7b. WATERCOLOR EDGE -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsWatercolorEdgeCategory}">
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Watercolor Edge|Applies a darkened, semi-opaque pigment rim around the boundary of every stroke (atomic undo).">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Watercolor edge"
+                              IsChecked="{Binding Brush.WatercolorEdge}" />
+                  </Grid>
+                  <StackPanel Spacing="7" IsEnabled="{Binding Brush.WatercolorEdge}">
+                    <controls:ScrubBar Label="Edge width" Minimum="1" Maximum="12" Step="1" Suffix=" px"
+                                       Value="{Binding Brush.WatercolorRange}" />
+                    <controls:ScrubBar Label="Opacity" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.WatercolorOpacity}" />
+                    <controls:ScrubBar Label="Darkness" Minimum="0" Maximum="100" Step="1" Suffix="%"
+                                       Value="{Binding Brush.WatercolorDarkness}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 7c. ERASE -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsEraseCategory}">
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Erase on All Layers|When using an Eraser sub tool, erases across every visible raster layer simultaneously.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Erase on all layers"
+                              IsChecked="{Binding Brush.EraseAllLayers}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 8. CORRECTION -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsCorrectionCategory}">
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Stabilization|Averages recent pen samples (0–15) to smooth hand tremor along curves.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowStabilizer}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Stabilization" Minimum="0" Maximum="15" Step="1"
+                                   Value="{Binding Brush.Stabilizer}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Adjust by speed|Automatically reduces stabilizer lag during fast flicks while keeping slow curves steady.">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowAdjustBySpeed}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Adjust by speed"
+                          IsChecked="{Binding Brush.AdjustBySpeed}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Taper|Extends a hover-following tapered tail after lifting the pen (0 = immediate end, 2–8 = progressive tail).">
+                <ToggleButton Grid.Column="0" Classes="eye-toggle" IsChecked="{Binding Brush.ShowTaper}"
+                              ToolTip.Tip="Show in Tool Property">
+                  <controls:PrismaIcon Kind="Eye" Size="11" />
+                </ToggleButton>
+                <controls:ScrubBar Grid.Column="1" Label="Taper" Minimum="0" Maximum="8" Step="2"
+                                   Value="{Binding Brush.Taper}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Sharp Angles|Preserves crisp corners when changing stroke direction abruptly.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Sharp angles"
+                          IsChecked="{Binding Brush.SharpAngles}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                    Tag="Post Correction|Applies a smoothing correction pass after pen release.">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <CheckBox Grid.Column="1" Classes="studio-check" Content="Post correction"
+                          IsChecked="{Binding Brush.PostCorrection}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="24,*" IsEnabled="{Binding Brush.PostCorrection}">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <controls:ScrubBar Grid.Column="1" Label="Correction strength" Minimum="1" Maximum="5" Step="1"
+                                   Value="{Binding Brush.PostCorrectionStrength}" />
+              </Grid>
+            </StackPanel>
+
+            <!-- 9. STARTING AND ENDING -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsStartingAndEndingCategory}">
+              <Grid ColumnDefinitions="24,110,*" PointerEntered="OnParamHover"
+                    Tag="Starting and Ending|Select which brush property fades in at the start of every stroke (None, Brush size, Opacity, or Both).">
+                <Border Grid.Column="0" Width="18" Height="18" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Starting and ending" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" Classes="studio-combo"
+                          ItemsSource="{Binding Brush.StartEndTargets}"
+                          SelectedIndex="{Binding Brush.StartEndTarget}" />
+              </Grid>
+
+              <StackPanel Spacing="7" IsEnabled="{Binding Brush.HasStartEnd}">
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Starting|Ramps brush size or opacity smoothly from 0% to 100% over the first N pixels of the stroke.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <CheckBox Grid.Column="1" Classes="studio-check" Content="Starting"
+                            IsChecked="{Binding Brush.StartEnabled}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" IsEnabled="{Binding Brush.StartEnabled}">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Starting length" Minimum="2" Maximum="300" Step="2" Suffix=" px"
+                                     Value="{Binding Brush.StartLength}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Ending|Enables progressive ending fade-out envelope.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <CheckBox Grid.Column="1" Classes="studio-check" Content="Ending"
+                            IsChecked="{Binding Brush.EndEnabled}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" IsEnabled="{Binding Brush.EndEnabled}">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <controls:ScrubBar Grid.Column="1" Label="Ending length" Minimum="2" Maximum="300" Step="2" Suffix=" px"
+                                     Value="{Binding Brush.EndLength}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                      Tag="Starting and ending by speed|Extends the starting/ending taper length proportionally when drawing fast flicks.">
+                  <Border Grid.Column="0" Width="18" Height="18" />
+                  <CheckBox Grid.Column="1" Classes="studio-check" Content="Starting and ending by speed"
+                            IsChecked="{Binding Brush.StartEndBySpeed}" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- 10. ANTI-OVERFLOW -->
+            <StackPanel Spacing="7" IsVisible="{Binding Brush.IsAntiOverflowCategory}">
+              <Border Classes="studio-card" Padding="10,8">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="24,*" PointerEntered="OnParamHover"
+                        Tag="Do Not Cross Lines of Reference Layer|Marks a line art layer with the 'R' button in the Layer panel; strokes stay strictly inside the enclosed region where you press down.">
+                    <Border Grid.Column="0" Width="18" Height="18" />
+                    <CheckBox Grid.Column="1" Classes="studio-check" Content="Do not cross lines of reference layer"
+                              IsChecked="{Binding Brush.AntiOverflow}" />
+                  </Grid>
+                  <StackPanel Spacing="6" IsEnabled="{Binding Brush.AntiOverflow}">
+                    <controls:ScrubBar Label="Tolerance" Minimum="0" Maximum="255" Step="1"
+                                       Value="{Binding Brush.AntiOverflowTolerance}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+
+      <!-- Column 2: Ink Studio-style Live Interactive Brush Scratchpad -->
+      <Border x:Name="ScratchpadPane" Grid.Column="2" Width="304"
+              Background="{DynamicResource Brush.Chrome}"
+              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1,0,0,0">
+        <DockPanel LastChildFill="True">
+          <!-- Scratchpad Header + Controls -->
+          <Border DockPanel.Dock="Top" Padding="8,6"
+                  Background="{DynamicResource Brush.PanelHeader}"
+                  BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+            <DockPanel LastChildFill="False">
+              <TextBlock DockPanel.Dock="Left" Text="Scratchpad" FontSize="11" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Brush.Text}" VerticalAlignment="Center" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                <Button Classes="studio-chip" Content="Light" Click="OnBackdropLight" ToolTip.Tip="Light Paper" />
+                <Button Classes="studio-chip" Content="Dark" Click="OnBackdropDark" ToolTip.Tip="Dark Slate" />
+                <Button Classes="studio-chip" Content="Grid" Click="OnBackdropChecker" ToolTip.Tip="Transparency Grid" />
+                <Button Classes="studio-chip" Content="Clear" Click="OnClearScratchpad" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Scratchpad Bottom Ink Test Swatches -->
+          <Border DockPanel.Dock="Bottom" Padding="8,6"
+                  Background="{DynamicResource Brush.Chrome}"
+                  BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
+            <DockPanel LastChildFill="False">
+              <TextBlock DockPanel.Dock="Left" Classes="muted" Text="Test Ink" FontSize="10" VerticalAlignment="Center" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Width="18" Height="18" Padding="0" CornerRadius="9" Background="#18181C"
+                        BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                        Click="OnScratchSwatchClick" Tag="#18181C" ToolTip.Tip="Ink Black" />
+                <Button Width="18" Height="18" Padding="0" CornerRadius="9" Background="#C83E3E"
+                        BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                        Click="OnScratchSwatchClick" Tag="#C83E3E" ToolTip.Tip="Sketch Red" />
+                <Button Width="18" Height="18" Padding="0" CornerRadius="9" Background="#3B7FD8"
+                        BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                        Click="OnScratchSwatchClick" Tag="#3B7FD8" ToolTip.Tip="Non-Photo Blue" />
+                <Button Width="18" Height="18" Padding="0" CornerRadius="9" Background="#F0F0F2"
+                        BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                        Click="OnScratchSwatchClick" Tag="#F0F0F2" ToolTip.Tip="Chalk White" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Interactive Live Engine Scratchpad Canvas -->
+          <Border Padding="8">
+            <controls:BrushScratchpadControl x:Name="LiveScratchpad" />
+          </Border>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+  </Border>
+</Window>

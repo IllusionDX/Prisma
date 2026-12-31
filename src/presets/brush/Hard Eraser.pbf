@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "tool": "brush",
+  "name": "Hard Eraser",
+  "engine": "prisma.classic",
+  "tip": "round",
+  "blend": "erase",
+  "values": {
+    "adjustBySpeed": false,
+    "antialias": 1,
+    "hardness": 1,
+    "opacity": 1,
+    "size": 40,
+    "spacing": 0.15,
+    "taper": 0
+  },
+  "visible": [
+    "size",
+    "hardness",
+    "antialias",
+    "opacity"
+  ],
+  "dynamics": {
+    "size": [
+      {"sensor": "pressure", "curve": [[0.0, 0.15], [1.0, 1.0]]}
+    ]
+  }
+}

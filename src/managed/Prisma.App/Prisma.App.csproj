@@ -1,0 +1,51 @@
+<!-- Avalonia 12 desktop composition root: views, controls, input, and DI wiring. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Prisma</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <TrimMode>link</TrimMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Prisma.Application\Prisma.Application.csproj" />
+    <ProjectReference Include="..\Prisma.Infrastructure\Prisma.Infrastructure.csproj" />
+    <ProjectReference Include="..\Prisma.Presentation\Prisma.Presentation.csproj" />
+    <ProjectReference Include="..\Prisma.Engine\Prisma.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- Copy prisma_native shared library next to the executable (mirrors Nota's cross-platform pattern). -->
+  <PropertyGroup>
+    <PrismaNativeDir Condition="'$(PrismaNativeDir)' == ''">$(MSBuildProjectDirectory)\..\..\..\build-engine</PrismaNativeDir>
+    <PrismaTargetWin Condition="$(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))">true</PrismaTargetWin>
+    <PrismaTargetMac Condition="$(RuntimeIdentifier.StartsWith('osx')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX')))">true</PrismaTargetMac>
+    <PrismaTargetLinux Condition="$(RuntimeIdentifier.StartsWith('linux')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux')))">true</PrismaTargetLinux>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PrismaTargetWin)' == 'true'">
+    <PrismaNativeLib Condition="'$(PrismaNativeLib)' == ''">$(PrismaNativeDir)\Release\prisma_native.dll</PrismaNativeLib>
+    <PrismaNativeLibName>prisma_native.dll</PrismaNativeLibName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PrismaTargetMac)' == 'true'">
+    <PrismaNativeLib Condition="'$(PrismaNativeLib)' == ''">$(PrismaNativeDir)/libprisma_native.dylib</PrismaNativeLib>
+    <PrismaNativeLibName>libprisma_native.dylib</PrismaNativeLibName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PrismaTargetLinux)' == 'true'">
+    <PrismaNativeLib Condition="'$(PrismaNativeLib)' == ''">$(PrismaNativeDir)/libprisma_native.so</PrismaNativeLib>
+    <PrismaNativeLibName>libprisma_native.so</PrismaNativeLibName>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(PrismaNativeLib)')">
+    <None Include="$(PrismaNativeLib)" Link="$(PrismaNativeLibName)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

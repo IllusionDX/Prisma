@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prisma.Presentation.ViewModels"
+             xmlns:controls="using:Prisma.App.Controls"
+             x:Class="Prisma.App.Panels.BrushSizePanelView"
+             x:DataType="vm:BrushViewModel">
+  <Border Padding="4">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <controls:BrushSizeGridControl SelectedSize="{Binding Size}" />
+    </ScrollViewer>
+  </Border>
+</UserControl>

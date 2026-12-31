@@ -1,0 +1,288 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prisma.Presentation.ViewModels"
+             xmlns:dock="using:Prisma.Presentation.Dock"
+             xmlns:tools="using:Prisma.Application.Tools"
+             xmlns:controls="using:Prisma.App.Controls"
+             x:Class="Prisma.App.Shell.TopBarView"
+             x:DataType="vm:WorkspaceViewModel">
+  <!-- Single unified 32px frameless Pro Studio TitleBar + Menu + Command Strip + Caption Controls -->
+  <Border Height="32"
+          Background="{DynamicResource Brush.Chrome}"
+          BorderBrush="{DynamicResource Brush.Border}"
+          BorderThickness="0,0,0,1"
+          Padding="8,0,0,0"
+          PointerPressed="OnBarPointerPressed"
+          DoubleTapped="OnBarDoubleTapped">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <!-- Left: Prisma geometric prism brand mark + integrated Menus -->
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Border Width="18" Height="18" CornerRadius="4"
+                Background="{DynamicResource Brush.SurfaceRaised}"
+                BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                VerticalAlignment="Center" IsHitTestVisible="False">
+          <Path Data="M 6,2 L 11,11 L 1,11 Z"
+                Fill="{DynamicResource Brush.Accent}"
+                Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <Menu Classes="studio-menu" VerticalAlignment="Center">
+        <MenuItem Header="_File">
+          <MenuItem Header="New..." InputGesture="Ctrl+N" Command="{Binding NewDocumentCommand}" />
+          <MenuItem Header="Open..." InputGesture="Ctrl+O" Command="{Binding OpenCommand}" />
+          <MenuItem x:Name="RecentMenu" Header="Open Recent" IsEnabled="{Binding HasRecentFiles}" />
+          <Separator />
+          <MenuItem Header="Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" />
+          <MenuItem Header="Save As..." InputGesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+          <MenuItem Header="Export..." InputGesture="Ctrl+Shift+E" Command="{Binding ExportCommand}" />
+          <Separator />
+          <MenuItem Header="Import Brush (.sut)..." Command="{Binding RequestImportSutCommand}" />
+          <Separator />
+          <MenuItem Header="Close Tab" InputGesture="Ctrl+W" Command="{Binding CloseActiveTabCommand}" />
+          <MenuItem Header="Exit" InputGesture="Ctrl+Q" Command="{Binding ExitCommand}" />
+        </MenuItem>
+        <MenuItem Header="_Edit">
+          <MenuItem Header="Undo" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+          <MenuItem Header="Redo" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+          <Separator />
+          <MenuItem Header="Cut" InputGesture="Ctrl+X" Command="{Binding CutSelectionCommand}" />
+          <MenuItem Header="Copy" InputGesture="Ctrl+C" Command="{Binding CopySelectionCommand}" />
+          <MenuItem Header="Paste to New Layer" InputGesture="Ctrl+V" Command="{Binding PasteSelectionCommand}" />
+          <Separator />
+          <MenuItem Header="Clear Active Layer / Selection" InputGesture="Delete" Command="{Binding ClearActiveLayerCommand}" />
+          <MenuItem Header="Fill Selection" InputGesture="Alt+Back" Command="{Binding FillSelectionCommand}" />
+          <Separator />
+          <MenuItem Header="Transform">
+            <MenuItem Header="Free Transform" InputGesture="Ctrl+T" Command="{Binding BeginFreeTransformCommand}" />
+            <MenuItem Header="Scale / Rotate..." Command="{Binding BeginScaleRotateCommand}" />
+            <MenuItem Header="Skew..." Command="{Binding BeginSkewTransformCommand}" />
+            <MenuItem Header="Perspective..." Command="{Binding BeginPerspectiveTransformCommand}" />
+          </MenuItem>
+          <Separator />
+          <MenuItem Header="Change Image Resolution..." Command="{Binding OpenImageResolutionCommand}" />
+          <MenuItem Header="Change Canvas Size..." Command="{Binding OpenCanvasSizeCommand}" />
+          <MenuItem Header="Crop" IsEnabled="{Binding HasSelection}" Command="{Binding CropToSelectionCommand}" />
+          <MenuItem Header="Rotate / Flip Canvas">
+            <MenuItem Header="Rotate by 90° Clockwise" Command="{Binding RotateCanvas90CwCommand}" />
+            <MenuItem Header="Rotate 180°" Command="{Binding RotateCanvas180Command}" />
+            <MenuItem Header="Rotate by 90° Counterclockwise" Command="{Binding RotateCanvas90CcwCommand}" />
+            <Separator />
+            <MenuItem Header="Flip Horizontal" Command="{Binding FlipCanvasHorizontalCommand}" />
+            <MenuItem Header="Flip Vertical" Command="{Binding FlipCanvasVerticalCommand}" />
+          </MenuItem>
+          <Separator />
+          <MenuItem Header="Preferences..." InputGesture="Ctrl+OemComma" Command="{Binding OpenPreferencesCommand}" />
+        </MenuItem>
+        <MenuItem Header="_Select">
+          <MenuItem Header="Select All" InputGesture="Ctrl+A" Command="{Binding SelectAllCommand}" />
+          <MenuItem Header="Deselect" InputGesture="Ctrl+D" Command="{Binding DeselectCommand}" />
+          <MenuItem Header="Invert Selection" InputGesture="Ctrl+Shift+I" Command="{Binding InvertSelectionCommand}" />
+          <Separator />
+          <MenuItem Header="Rectangle Select" InputGesture="M"
+                    Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.SelectRect}" />
+          <MenuItem Header="Lasso Select" InputGesture="L"
+                    Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.SelectLasso}" />
+          <MenuItem Header="Magic Wand" InputGesture="Shift+W"
+                    Command="{Binding SelectToolCommand}" CommandParameter="{x:Static tools:ToolKind.SelectWand}" />
+          <Separator />
+          <MenuItem Header="Expand Selection" Command="{Binding ExpandSelectionCommand}" />
+          <MenuItem Header="Contract Selection" Command="{Binding ContractSelectionCommand}" />
+          <MenuItem Header="Feather Selection" Command="{Binding FeatherSelectionCommand}" />
+        </MenuItem>
+        <MenuItem Header="_Layer">
+          <MenuItem Header="New Raster Layer" Command="{Binding Layers.AddLayerCommand}" />
+          <MenuItem Header="New Folder" Command="{Binding Layers.AddFolderCommand}" />
+          <MenuItem Header="New Correction Layer">
+            <MenuItem Header="Brightness / Contrast..." Command="{Binding NewCorrectionBrightnessContrastCommand}" />
+            <MenuItem Header="Hue / Saturation / Luminosity..." InputGesture="Ctrl+U" Command="{Binding NewCorrectionHueSatCommand}" />
+            <MenuItem Header="Level Correction..." Command="{Binding NewCorrectionLevelsCommand}" />
+            <Separator />
+            <MenuItem Header="Reverse Gradient (Invert)" Command="{Binding NewCorrectionInvertCommand}" />
+          </MenuItem>
+          <MenuItem Header="Duplicate Layer" InputGesture="Ctrl+J" Command="{Binding Layers.DuplicateActiveLayerCommand}" />
+          <MenuItem Header="Delete Layer" Command="{Binding Layers.RemoveActiveLayerCommand}" />
+          <Separator />
+          <MenuItem Header="Clip to Layer Below" Command="{Binding Layers.ToggleClipActiveLayerCommand}" />
+          <MenuItem Header="Reference Layer" ToggleType="CheckBox"
+                    IsChecked="{Binding Layers.ActiveIsReference, Mode=OneWay}"
+                    Command="{Binding Layers.ToggleReferenceActiveLayerCommand}" />
+          <MenuItem Header="Lock Layer" ToggleType="CheckBox"
+                    IsChecked="{Binding Layers.ActiveIsLocked, Mode=OneWay}"
+                    Command="{Binding Layers.ToggleLockActiveLayerCommand}" />
+          <MenuItem Header="Lock Transparent Pixels" ToggleType="CheckBox"
+                    IsChecked="{Binding Layers.ActiveIsAlphaLocked, Mode=OneWay}"
+                    Command="{Binding Layers.ToggleAlphaLockActiveLayerCommand}" />
+          <Separator />
+          <MenuItem Header="Layer Mask">
+            <MenuItem Header="Create Layer Mask (Reveal / Selection)" Command="{Binding Layers.CreateMaskActiveLayerCommand}" />
+            <MenuItem Header="Create Layer Mask (Hide All)" Command="{Binding Layers.CreateHideAllMaskActiveLayerCommand}" />
+            <Separator />
+            <MenuItem Header="Apply Layer Mask" Command="{Binding Layers.ApplyMaskActiveLayerCommand}" />
+            <MenuItem Header="Delete Layer Mask" Command="{Binding Layers.DeleteMaskActiveLayerCommand}" />
+            <Separator />
+            <MenuItem Header="Invert Layer Mask" Command="{Binding Layers.InvertMaskActiveLayerCommand}" />
+            <MenuItem Header="Enable / Disable Mask" ToggleType="CheckBox"
+                      IsChecked="{Binding Layers.ActiveMaskEnabled, Mode=OneWay}"
+                      Command="{Binding Layers.ToggleMaskEnabledActiveLayerCommand}" />
+          </MenuItem>
+          <Separator />
+          <MenuItem Header="Merge Down" InputGesture="Ctrl+E" Command="{Binding Layers.MergeDownActiveLayerCommand}" />
+          <MenuItem Header="Merge Visible" Command="{Binding Layers.MergeVisibleLayersCommand}" />
+          <MenuItem Header="Flatten Image" Command="{Binding Layers.FlattenImageCommand}" />
+        </MenuItem>
+        <MenuItem Header="_View">
+          <MenuItem Header="Rotate / Flip">
+            <MenuItem Header="Reset Rotation / Inversion" Command="{Binding ResetViewRotationAndFlipCommand}" />
+            <MenuItem Header="Reset Rotation" Command="{Binding ResetViewRotationCommand}" />
+            <MenuItem Header="Rotate 90°" Command="{Binding RotateView90Command}" />
+            <MenuItem Header="Rotate 180°" Command="{Binding RotateView180Command}" />
+            <MenuItem Header="Rotate 270°" Command="{Binding RotateView270Command}" />
+            <Separator />
+            <MenuItem Header="Flip Horizontal" InputGesture="Shift+H" ToggleType="CheckBox"
+                      IsChecked="{Binding IsViewFlippedHorizontal, Mode=OneWay}"
+                      Command="{Binding ToggleViewFlipHorizontalCommand}" />
+            <MenuItem Header="Flip Vertical" InputGesture="Shift+V" ToggleType="CheckBox"
+                      IsChecked="{Binding IsViewFlippedVertical, Mode=OneWay}"
+                      Command="{Binding ToggleViewFlipVerticalCommand}" />
+            <Separator />
+            <MenuItem Header="Rotate Left (-15°)" InputGesture="-" Command="{Binding RotateViewLeftCommand}" />
+            <MenuItem Header="Rotate Right (+15°)" InputGesture="+" Command="{Binding RotateViewRightCommand}" />
+          </MenuItem>
+          <Separator />
+          <MenuItem Header="Zoom In" InputGesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+          <MenuItem Header="Zoom Out" InputGesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+          <MenuItem Header="100%" InputGesture="Ctrl+D1" Command="{Binding ZoomActualSizeCommand}" />
+          <MenuItem Header="200%" Command="{Binding Zoom200Command}" />
+          <Separator />
+          <MenuItem Header="Fit to Window" InputGesture="Ctrl+D0" Command="{Binding RequestFitToViewCommand}" />
+          <MenuItem Header="Reset Display" InputGesture="Ctrl+Shift+D0" Command="{Binding ResetDisplayCommand}" />
+        </MenuItem>
+        <MenuItem Header="Fi_lter">
+          <MenuItem Header="Blur">
+            <MenuItem Header="Gaussian Blur..." Command="{Binding OpenGaussianBlurCommand}" />
+          </MenuItem>
+        </MenuItem>
+        <MenuItem Header="_Window">
+          <MenuItem Header="Sub Tool" ToggleType="CheckBox" IsChecked="{Binding IsSubToolsVisible, Mode=OneWay}"
+                    Command="{Binding ToggleDockPanelCommand}" CommandParameter="{x:Static dock:DockPanelIds.SubTools}" />
+          <MenuItem Header="Tool Property" ToggleType="CheckBox" IsChecked="{Binding IsToolPropertyVisible, Mode=OneWay}"
+                    Command="{Binding ToggleDockPanelCommand}" CommandParameter="{x:Static dock:DockPanelIds.ToolProperty}" />
+          <MenuItem Header="Brush Size" ToggleType="CheckBox" IsChecked="{Binding IsBrushSizeVisible, Mode=OneWay}"
+                    Command="{Binding ToggleDockPanelCommand}" CommandParameter="{x:Static dock:DockPanelIds.BrushSize}" />
+          <Separator />
+          <MenuItem Header="Navigator" ToggleType="CheckBox" IsChecked="{Binding IsNavigatorVisible, Mode=OneWay}"
+                    Command="{Binding ToggleDockPanelCommand}" CommandParameter="{x:Static dock:DockPanelIds.Navigator}" />
+          <MenuItem Header="Color Wheel" ToggleType="CheckBox" IsChecked="{Binding IsColorVisible, Mode=OneWay}"
+                    Command="{Binding ToggleDockPanelCommand}" CommandParameter="{x:Static dock:DockPanelIds.Color}" />
+          <MenuItem Header="Layer" ToggleType="CheckBox" IsChecked="{Binding IsLayersVisible, Mode=OneWay}"
+                    Command="{Binding ToggleDockPanelCommand}" CommandParameter="{x:Static dock:DockPanelIds.Layers}" />
+          <Separator />
+          <MenuItem Header="Reset Workspace Layout" Command="{Binding ResetDockLayoutCommand}" />
+        </MenuItem>
+      </Menu>
+      </StackPanel>
+
+      <!-- Centered compact command strip -->
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                  HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Button Classes="icon-btn" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)">
+          <controls:PrismaIcon Kind="Undo" Size="13" />
+        </Button>
+        <Button Classes="icon-btn" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)">
+          <controls:PrismaIcon Kind="Redo" Size="13" />
+        </Button>
+
+        <Border Width="1" Height="14" Background="{DynamicResource Brush.Border}" Margin="4,0" />
+
+        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsTransformActive}" VerticalAlignment="Center">
+          <Button Classes="studio-chip active" Height="20" Padding="8,0"
+                  Command="{Binding CommitTransformCommand}" Content="✓ OK (Enter)" />
+          <Button Classes="studio-chip" Height="20" Padding="8,0"
+                  Command="{Binding CancelTransformCommand}" Content="✕ Cancel (Esc)" />
+          <Button Classes="studio-chip" Height="20" Padding="6,0"
+                  Command="{Binding TransformFlipHorizontalCommand}" Content="Flip H" />
+          <Button Classes="studio-chip" Height="20" Padding="6,0"
+                  Command="{Binding TransformFlipVerticalCommand}" Content="Flip V" />
+          <Button Classes="studio-chip" Height="20" Padding="6,0"
+                  Command="{Binding TransformRotate90CwCommand}" Content="↻ 90°" />
+          <Button Classes="studio-chip" Height="20" Padding="6,0"
+                  Command="{Binding TransformResetCommand}" Content="Reset" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsStrokeTool}" VerticalAlignment="Center">
+          <controls:ScrubBar Width="88" Height="19" Label="Size" Minimum="1" Maximum="400" Step="1" Suffix="px"
+                             Value="{Binding Brush.Size}" />
+          <controls:ScrubBar Width="84" Height="19" Label="Opac" Minimum="1" Maximum="100" Step="1" Suffix="%"
+                             ShowCheckerboard="True" Value="{Binding Brush.OpacityPercent}" />
+          <controls:ScrubBar Width="74" Height="19" Label="Stab" Minimum="0" Maximum="15" Step="1"
+                             Value="{Binding Brush.Stabilizer}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsFillTool}" VerticalAlignment="Center">
+          <controls:ScrubBar Width="106" Height="19" Label="Tolerance" Minimum="0" Maximum="255" Step="1"
+                             Value="{Binding Brush.FillTolerance}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsGradientTool}" VerticalAlignment="Center">
+          <controls:ScrubBar Width="88" Height="19" Label="Opac" Minimum="1" Maximum="100" Step="1" Suffix="%"
+                             ShowCheckerboard="True" Value="{Binding GradientOpacityPercent}" />
+          <CheckBox Classes="studio-check" Content="Reverse" IsChecked="{Binding GradientReverse}" />
+          <CheckBox Classes="studio-check" Content="Dither" IsChecked="{Binding GradientDither}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsMagicFillTool}" VerticalAlignment="Center">
+          <controls:ScrubBar Width="88" Height="19" Label="Size" Minimum="4" Maximum="300" Step="2" Suffix="px"
+                             Value="{Binding MagicFillSize}" />
+          <controls:ScrubBar Width="74" Height="19" Label="Gap" Minimum="0" Maximum="8" Step="1" Suffix="px"
+                             Value="{Binding MagicFillGapClosing}" />
+          <CheckBox Classes="studio-check" Content="Under lines" IsChecked="{Binding MagicFillUnderLines}" />
+        </StackPanel>
+
+        <Border Width="1" Height="14" Background="{DynamicResource Brush.Border}" Margin="4,0" />
+
+        <Button Classes="icon-btn" Command="{Binding ClearActiveLayerCommand}" ToolTip.Tip="Clear Active Layer (Del)">
+          <controls:PrismaIcon Kind="Trash" Size="13" />
+        </Button>
+      </StackPanel>
+
+      <!-- Right: compact zoom pill + native-feel Studio window caption controls -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Stretch">
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="0,0,4,0">
+          <Border Background="{DynamicResource Brush.InputBg}"
+                  BorderBrush="{DynamicResource Brush.InputBorder}"
+                  BorderThickness="1" CornerRadius="3" Height="21" Padding="2,0">
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <Button Classes="icon-btn" Width="18" Height="18" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom Out">
+                <controls:PrismaIcon Kind="ZoomOut" Size="11" />
+              </Button>
+              <TextBlock Classes="tabular" Text="{Binding Status.ZoomText}"
+                         Width="36" TextAlignment="Center" Foreground="{DynamicResource Brush.Text}" />
+              <Button Classes="icon-btn" Width="18" Height="18" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom In">
+                <controls:PrismaIcon Kind="ZoomIn" Size="11" />
+              </Button>
+            </StackPanel>
+          </Border>
+          <Button Classes="icon-btn" Command="{Binding RequestFitToViewCommand}" ToolTip.Tip="Fit to Window (Ctrl+0)">
+            <controls:PrismaIcon Kind="Fit" Size="12" />
+          </Button>
+        </StackPanel>
+
+        <Border Width="1" Height="16" Background="{DynamicResource Brush.Border}" Margin="2,0" VerticalAlignment="Center" />
+
+        <Button Classes="titlebar-btn" Click="OnMinimizeClick" ToolTip.Tip="Minimize">
+          <Path Data="M 0,4.5 L 10,4.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1"
+                Width="10" Height="9" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Button>
+        <Button Classes="titlebar-btn" Click="OnMaximizeClick" ToolTip.Tip="Maximize / Restore">
+          <Path x:Name="MaxGlyph" Data="M 0.5,0.5 L 8.5,0.5 L 8.5,8.5 L 0.5,8.5 Z"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1"
+                Width="9" Height="9" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Button>
+        <Button Classes="titlebar-close" Click="OnCloseClick" ToolTip.Tip="Close">
+          <Path Data="M 0.5,0.5 L 8.5,8.5 M 8.5,0.5 L 0.5,8.5"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.15"
+                Width="9" Height="9" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

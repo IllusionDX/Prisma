@@ -1,0 +1,65 @@
+#ifndef PRISMA_PAINT_PARSER_SUT_SUTBRUSH_H
+#define PRISMA_PAINT_PARSER_SUT_SUTBRUSH_H
+
+#include "paint/brush.h"
+#include "paint/parser/sut/sutfile.h"
+
+#include <algorithm>
+
+namespace prisma {
+
+// A Clip Studio sub tool as this engine paints it: the values it carries, the mode the
+// engine blends with, and whether the tool takes alpha away. The plan is kept so a caller
+// can report where the import approximates rather than matches.
+struct SutMapped {
+    Brush brush;
+    bool erase = false;          // the tool removes alpha instead of colouring
+    const char *note = nullptr;  // the plan's note, when there is one
+    // The texture's image as it came in the file, for the caller to decode: the paint core has
+    // no image format, which is why the brush can only be told how to read the pattern.
+    std::vector<uint8_t> texturePng;
+};
+
+inline SutMapped sutMapBrush(const SutBrush &in)
+{
+    SutMapped out;
+    Brush &b = out.brush;
+    b.size = in.size;
+    b.hardness = in.hardness;
+    b.opacity = in.opacity;
+    b.flow = in.flow;
+    b.spacing = in.spacing;
+    b.antialias = antialiasLevel(in.antialias);
+    b.angle = in.angle;
+
+    const SutCompositePlan plan = sutCompositePlan(in.composite);
+    // A mode the engine has no arithmetic for leaves the brush painting normal, and the
+    // note says why: that is the difference between an import that approximates and one
+    // that silently drops the mode.
+    b.blend = plan.kind == SutCompositePlan::Kind::Blend ? plan.mode : BlendMode::Normal;
+    // NodeInputOp 12 is an eraser, and an eraser erases whatever mode the file stores -
+    // the tool is what removes alpha, not the blend.
+    out.erase = in.toolOp == 12 || plan.kind == SutCompositePlan::Kind::Erase;
+    out.note = plan.note;
+
+    // The texture: how the pattern is read travels with the brush, the picture itself travels
+    // beside it. A brush without a pattern gets a depth of nothing, so a stale scale or turn
+    // from the file cannot modulate anything.
+    // The mixture: Clip Studio's three modes are the three this engine has, in the same
+    // order, and the two percentages mean the same thing on both sides.
+    b.colorMixing = in.useWaterColor;
+    b.colorMixingMode = std::clamp(in.colorMixingMode, 0, 2);
+    b.amountOfPaint = std::clamp(in.mixColor, 0.0f, 1.0f);
+    b.densityOfPaint = std::clamp(in.mixAlpha, 0.0f, 1.0f);
+    b.colorStretch = std::clamp(in.colorStretch, 0.0f, 1.0f);
+
+    b.textureScale = in.textureScale;
+    b.textureAngle = in.textureRotate;
+    b.textureDepth = in.hasTexture ? in.textureDensity : 0.0f;
+    if (in.hasTexture) out.texturePng = in.texturePng;
+    return out;
+}
+
+} // namespace prisma
+
+#endif // PRISMA_PAINT_PARSER_SUT_SUTBRUSH_H

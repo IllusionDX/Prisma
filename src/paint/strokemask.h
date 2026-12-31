@@ -1,0 +1,94 @@
+#ifndef PRISMA_PAINT_STROKEMASK_H
+#define PRISMA_PAINT_STROKEMASK_H
+
+#include "paint/blend.h"
+#include "paint/intrect.h"
+#include "paint/texturemask.h"
+#include "paint/tilegrid.h"
+
+#include <algorithm>
+#include <cstdint>
+
+namespace prisma {
+
+// One stroke's coverage, kept apart from the layer so the stroke composites
+// once at a uniform alpha instead of darkening wherever stamps overlap. Sparse
+// like the layers, so a small stroke does not allocate a canvas-sized mask.
+class StrokeMask {
+public:
+    void reset(int w, int h) {
+        grid_.resize(w, h);
+        bounds_ = {};
+    }
+    bool valid() const { return grid_.valid(); }
+    int width() const { return grid_.width(); }
+    int height() const { return grid_.height(); }
+    const IntRect& bounds() const { return bounds_; }
+
+    // Max-blends a soft round stamp, allocating only the tiles it touches, and
+    // returns the rect it changed. `antialias` is the rim band in pixels.
+    IntRect stamp(float x, float y, float radius, float hardness, float flow,
+                  float antialias = 0.0f, const DabTexture& texture = {});
+
+    // Max-blends an elliptical (flattened/calligraphy) stamp with aspect ratio in (0, 1] and rotation.
+    IntRect stampEllipse(float x, float y, float radius, float aspect, float angle,
+                         float hardness, float flow, float antialias = 0.0f,
+                         const DabTexture& texture = {});
+
+    // Max-blends a bitmap tip: the coverage of a point is the tip's own, sampled
+    // bilinearly, scaled so the tip's width spans `radius` pixels each way from the
+    // center. Returns the rect it changed.
+    IntRect stampTip(float x, float y, float radius, const uint8_t* alpha, int tipW, int tipH,
+                     float flow, float angle = 0.0f, const DabTexture& texture = {},
+                     float aspect = 1.0f, bool flipH = false, bool flipV = false);
+
+    uint8_t coverage(int x, int y) const { return (uint8_t)grid_.pixel(x, y); }
+    const TileGrid<1>& tiles() const { return grid_; }
+    TileGrid<1>& mutableTiles() { return grid_; }
+    void mergeBounds(const IntRect& rect) { bounds_.merge(rect); }
+
+    // Extracts a boundary edge mask (pixels inside the stroke whose neighborhood
+    // drops below their own coverage) for Watercolor Edge rendering.
+    void extractEdgeMask(StrokeMask& outEdge, int radiusPx, float opacityScale) const;
+
+    // Combines this stroke mask with a secondary Dual Brush mask in-place.
+    // dualMode: 0=Multiply, 1=Darken, 2=Subtract, 3=Height, 4=Overlay.
+    void combineDual(const StrokeMask& dual, int dualMode);
+
+    // Clips this stroke mask to pixels where `allowed` is non-zero (Anti-overflow).
+    void clipToRegion(const TileGrid<1>& allowed);
+
+    // Zeroes the tiles a rect touches without giving them back, so the next dab of a
+    // build-up stroke reuses them: such a stroke stamps thousands of dabs and must not
+    // allocate a tile for each one.
+    void clearRect(const IntRect& rect);
+
+    // A tile of coverage copied in, for a mask that is filled from somewhere else: a stroke
+    // painted on a worker arrives one batch of tiles at a time.
+    void putTile(uint64_t key, const uint8_t* pixels) {
+        auto& tile = grid_.ensureTile(keyTileX(key), keyTileY(key));
+        std::copy(pixels, pixels + tile.size(), tile.begin());
+    }
+
+private:
+    TileGrid<1> grid_;
+    IntRect bounds_;
+};
+
+// Composites a coverage grid onto a layer: `color` is r|g<<8|b<<16|a<<24; with
+// `erase` the coverage removes alpha instead of painting color, and `blend` mixes
+// the color with what is already there before the coverage weighs it in. A stroke's
+// mask and a fill's region are both coverage, and both are committed through the
+// document, so the work is free rather than a method of either of them.
+//
+// The destination carries the depth: the color is converted into the layer's own
+// channels on the way in, and the coverage itself is always 8 bits, because it is
+// an estimate of how much of a pixel the stroke covers rather than a color.
+template <int BPP, typename T>
+void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage, uint32_t color,
+                   bool erase, const float* inks = nullptr,
+                   BlendMode blend = BlendMode::Normal);
+
+} // namespace prisma
+
+#endif // PRISMA_PAINT_STROKEMASK_H

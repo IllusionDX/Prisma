@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Prisma.Presentation.ViewModels"
+        xmlns:shell="using:Prisma.App.Shell"
+        xmlns:dock="using:Prisma.App.Dock"
+        x:Class="Prisma.App.Shell.MainWindow"
+        x:DataType="vm:WorkspaceViewModel"
+        Title="{Binding Status.WindowTitle}"
+        Width="1440" Height="900"
+        MinWidth="960" MinHeight="620"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource Brush.Bg}">
+  <DockPanel LastChildFill="True">
+    <!-- Top Unified 28px Studio Chrome -->
+    <shell:TopBarView DockPanel.Dock="Top" DataContext="{Binding}" />
+
+    <!-- Bottom Dense 20px Status Bar -->
+    <shell:StatusBarView DockPanel.Dock="Bottom" DataContext="{Binding}"
+                         IsVisible="{Binding ShowStatusBar}" />
+
+    <!-- Dynamic Pro Studio Dock Workspace (splits, tabs, drag-and-drop, floating palettes) -->
+    <dock:DockAreaControl x:Name="DockArea" />
+  </DockPanel>
+</Window>

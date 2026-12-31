@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Prisma.App.Controls"
+        x:Class="Prisma.App.Dialogs.ImageResolutionWindow"
+        Title="Change Image Resolution"
+        Width="400"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource Brush.PanelBg}">
+  <Border BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+    <StackPanel>
+      <controls:StudioTitleBar Title="Change Image Resolution" />
+
+      <Grid Margin="14,12"
+            ColumnDefinitions="112,*"
+            RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+            RowSpacing="8"
+            ColumnSpacing="8">
+
+        <!-- Width -->
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="Width:"
+                   VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Foreground="{DynamicResource Brush.Muted}" FontSize="11" />
+        <TextBox x:Name="WidthBox" Grid.Row="0" Grid.Column="1"
+                 Classes="studio-input" Width="120" HorizontalAlignment="Left"
+                 LostFocus="OnWidthLostFocus" />
+
+        <!-- Height -->
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="Height:"
+                   VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Foreground="{DynamicResource Brush.Muted}" FontSize="11" />
+        <TextBox x:Name="HeightBox" Grid.Row="1" Grid.Column="1"
+                 Classes="studio-input" Width="120" HorizontalAlignment="Left"
+                 LostFocus="OnHeightLostFocus" />
+
+        <!-- Scale -->
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="Scale:"
+                   VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Foreground="{DynamicResource Brush.Muted}" FontSize="11" />
+        <TextBox x:Name="ScaleBox" Grid.Row="2" Grid.Column="1"
+                 Classes="studio-input" Width="120" HorizontalAlignment="Left"
+                 LostFocus="OnScaleLostFocus" />
+
+        <!-- Interpolation -->
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="Interpolation:"
+                   VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Foreground="{DynamicResource Brush.Muted}" FontSize="11" />
+        <ComboBox x:Name="InterpBox" Grid.Row="3" Grid.Column="1"
+                  Classes="studio-combo" HorizontalAlignment="Stretch" />
+
+        <!-- Don't change number of pixels -->
+        <CheckBox x:Name="DontResampleBox" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
+                  Classes="studio-check" Margin="6,2,0,2"
+                  Content="Don't change number of pixels"
+                  IsCheckedChanged="OnDontResampleChanged" />
+
+        <!-- Resolution (DPI) -->
+        <TextBlock Grid.Row="5" Grid.Column="0" Text="Resolution (dpi):"
+                   VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Foreground="{DynamicResource Brush.Muted}" FontSize="11" />
+        <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBox x:Name="DpiBox" Classes="studio-input" Width="100"
+                   LostFocus="OnDpiLostFocus" />
+          <ComboBox x:Name="DpiPresetBox" Classes="studio-combo" Width="76"
+                    SelectionChanged="OnDpiPresetChanged" />
+        </StackPanel>
+
+        <!-- Unit -->
+        <TextBlock Grid.Row="6" Grid.Column="0" Text="Unit:"
+                   VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Foreground="{DynamicResource Brush.Muted}" FontSize="11" />
+        <ComboBox x:Name="UnitBox" Grid.Row="6" Grid.Column="1"
+                  Classes="studio-combo" HorizontalAlignment="Stretch"
+                  SelectionChanged="OnUnitChanged" />
+      </Grid>
+
+      <Border Height="1" Background="{DynamicResource Brush.Border}" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="10" Spacing="6">
+        <Button Classes="studio-footer" Content="Cancel" MinWidth="72" IsCancel="True" Click="OnCancel" />
+        <Button Classes="studio-footer" Content="OK" MinWidth="72" IsDefault="True" Click="OnOk" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

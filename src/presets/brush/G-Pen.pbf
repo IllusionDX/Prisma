@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "tool": "brush",
+  "name": "G-Pen",
+  "engine": "prisma.classic",
+  "tip": "round",
+  "blend": "normal",
+  "values": {
+    "adjustBySpeed": true,
+    "antialias": 2,
+    "hardness": 1,
+    "opacity": 1,
+    "size": 24,
+    "spacing": 0.15,
+    "taper": 0
+  },
+  "visible": [
+    "size",
+    "hardness",
+    "antialias",
+    "opacity",
+    "taper",
+    "adjustBySpeed"
+  ],
+  "dynamics": {
+    "opacity": [
+      {"sensor": "pressure", "curve": [[0.0, 0.1], [1.0, 1.0]]}
+    ],
+    "size": [
+      {"sensor": "pressure", "curve": [[0.0, 0.15], [1.0, 1.0]]}
+    ]
+  }
+}
