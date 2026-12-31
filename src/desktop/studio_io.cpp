@@ -933,6 +933,7 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.amount_of_paint = mapped.brush.amountOfPaint;
     out.density_of_paint = mapped.brush.densityOfPaint;
     out.color_stretch = mapped.brush.colorStretch;
+    out.perceptual_mixing = mapped.brush.perceptualMixing;
     out.is_eraser = mapped.erase;
     out.visibility = mapped.erase ? SubToolVisibility::eraser_default() : SubToolVisibility::brush_default();
 

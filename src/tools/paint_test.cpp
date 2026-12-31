@@ -539,6 +539,34 @@ int main() {
               "two points on the same x are one point: there is no slope between them");
     }
 
+    // ---- the watercolor columns land where they belong ----
+    //
+    // BrushWaterColor is the mode (0 Blend, 1 Running color, 2 Smear) and
+    // BrushColorMixingMode is only the Standard/Perceptual flag: reading the flag as the
+    // mode turned a smear brush into a blend one.
+    {
+        SutBrush in;
+        in.useWaterColor = true;
+        in.colorMixingMode = 2;
+        in.mixingSpace = 1;
+        in.mixColor = 0.5f;
+        in.mixAlpha = 0.25f;
+        in.colorStretch = 0.75f;
+        const SutMapped m = sutMapBrush(in);
+        check(m.brush.colorMixing && m.brush.colorMixingMode == 2,
+              "the mixing mode is the one the file stores, smear included");
+        check(m.brush.perceptualMixing, "perceptual mixing is the file's own flag");
+        check(std::abs(m.brush.amountOfPaint - 0.5f) < 1e-6f &&
+                  std::abs(m.brush.densityOfPaint - 0.25f) < 1e-6f &&
+                  std::abs(m.brush.colorStretch - 0.75f) < 1e-6f,
+              "the amount, the density and the stretch travel unchanged");
+        in.mixingSpace = 0;
+        in.colorMixingMode = 0;
+        const SutMapped plain = sutMapBrush(in);
+        check(!plain.brush.perceptualMixing && plain.brush.colorMixingMode == 0,
+              "a Standard brush blends in plain sRGB and starts on Blend");
+    }
+
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----
     //
     // MyPaint spaces and sizes its own dabs, but interpolates in straight lines between the

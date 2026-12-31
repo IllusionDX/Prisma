@@ -395,7 +395,9 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     // The watercolor model, read whole: the engine has the mixing, so what the file says
     // about it is what the brush paints with.
     out.useWaterColor = variant.number("BrushUseWaterColor", 0.0) != 0.0;
-    out.colorMixingMode = std::clamp(int(variant.number("BrushColorMixingMode", 0.0)), 0, 2);
+    out.colorMixingMode = std::clamp(int(variant.number("BrushWaterColor", 0.0)), 0, 2);
+    out.mixingSpace = std::clamp(int(variant.number("BrushColorMixingMode", 0.0)), 0, 1);
+    out.lmsLinearity = std::clamp(int(variant.number("BrushLMSLinearity", 0.0)), 0, 4);
     out.mixColor = float(std::clamp(variant.number("BrushMixColor", 75.0) / 100.0, 0.0, 1.0));
     out.mixAlpha = float(std::clamp(variant.number("BrushMixAlpha", 50.0) / 100.0, 0.0, 1.0));
     out.colorStretch =

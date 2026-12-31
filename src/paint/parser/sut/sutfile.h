@@ -60,7 +60,9 @@ struct SutBrush {
     // the picked color is dragged (BrushMixColorExtension). `blur` is Clip Studio's own blur
     // of the picked color, which this engine has no counterpart for: carried for the record.
     bool useWaterColor = false;
-    int colorMixingMode = 0;    // BrushColorMixingMode, as the file writes it
+    int colorMixingMode = 0;    // BrushWaterColor: 0 Blend, 1 Running color, 2 Smear
+    int mixingSpace = 0;        // BrushColorMixingMode: 0 Standard, 1 Perceptual
+    int lmsLinearity = 0;       // BrushLMSLinearity: brightness correction, 0 (off) .. 4
     float mixColor = 0.75f;     // BrushMixColor, 0..1: the share of the drawing color
     float mixAlpha = 0.50f;     // BrushMixAlpha, 0..1: how opaque the mixture is
     float colorStretch = 0.0f;  // BrushMixColorExtension, 0..1: how far color is dragged

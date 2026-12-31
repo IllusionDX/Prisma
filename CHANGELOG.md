@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Clip Studio brush reader test (`sut_test`)**: a headless test that builds its own `.sut` fixture in SQLite - tables, a dynamics record and a material archive - and reads it back through the reader.
+
+### Fixed
+- **Colour-mixing mode read from the right column (`.sut`)**: the reader took the Standard/Perceptual flag as the mixing mode; the mode is `BrushWaterColor` (0 Blend, 1 Running color, 2 Smear). A Running-color or Smear brush whose flag was 0 painted as Blend. The flag now drives the perceptual mixing, and the brightness-correction level (`BrushLMSLinearity`) is read with the rest of the model.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

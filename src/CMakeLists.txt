@@ -607,9 +607,16 @@ add_executable(image_test
 target_include_directories(image_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(image_test PRIVATE prisma_engine)
 
+add_executable(sut_test
+    tools/sut_test.cpp
+)
+target_include_directories(sut_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(sut_test PRIVATE prisma_engine)
+
 add_test(NAME paint_test COMMAND paint_test)
 add_test(NAME clip_test COMMAND clip_test)
 add_test(NAME image_test COMMAND image_test)
+add_test(NAME sut_test COMMAND sut_test)
 
 # ---- Native PrismaUI Desktop Application ----
 if (PRISMA_DESKTOP_APP AND TARGET prismaui)
