@@ -811,12 +811,31 @@ int run_prisma_desktop(PreferredBackend backend) {
             st.canvas_focus.focus(win);
             win.on_window_focus([&st](bool active, Window& w) {
                 if (!active) {
+                    if (st.painting) {
+                        if (DocumentTab* cur = st.current_tab()) {
+                            cur->painter.flushBatch();
+                            cur->painter.end();
+                            cur->mark_active_thumb_dirty();
+                        }
+                        if (st.recording_net_stroke) {
+                            st.session_mgr.submit_local_op(st.active_net_stroke);
+                            st.recording_net_stroke = false;
+                            st.active_net_stroke.stroke.samples.clear();
+                        }
+                        st.painting = false;
+                    }
+                    st.resizing_brush = false;
+                    st.panning = false;
+                    st.rotating_view = false;
+                    st.scrub_zooming = false;
                     st.space_held = false;
                     st.ctrl_held = false;
                     st.alt_held = false;
                     st.r_held = false;
                     st.shift_held = false;
                     st.eyedropping = false;
+                    st.cursor_in_canvas = false;
+                    w.release_mouse();
                     w.notify();
                 }
             });

@@ -155,7 +155,7 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                 } else if (st.tool == ActiveTool::Hand || st.panning || st.space_held || st.r_held || st.rotating_view) {
                     hb.cursor = CursorKind::Hand;
                 } else if (temp_eyedropper || st.eyedropping || st.tool == ActiveTool::Eyedropper) {
-                    hb.cursor = CursorKind::Crosshair;
+                    hb.cursor = CursorKind::Hidden;
                 } else if (!cur->doc.isTransformActive() &&
                            (st.tool == ActiveTool::Brush || st.tool == ActiveTool::Eraser ||
                             st.tool == ActiveTool::Liquify || st.tool == ActiveTool::MagicFill)) {
@@ -220,6 +220,22 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
 
                 auto& cb = hb.ensure_callbacks();
                 cb.on_pointer = [&st, cur, bounds, &w, to_doc, clamp_stroke_doc, effective_sel_op, hit_transform_handle](PointerEvent& ev) {
+                    // Ignore background pointer/tablet packets when this window does not have focus.
+                    if (!w.is_window_focused()) {
+                        if (st.painting) {
+                            cur->painter.flushBatch();
+                            cur->painter.end();
+                            cur->mark_active_thumb_dirty();
+                            if (st.recording_net_stroke) {
+                                st.session_mgr.submit_local_op(st.active_net_stroke);
+                                st.recording_net_stroke = false;
+                                st.active_net_stroke.stroke.samples.clear();
+                            }
+                            st.painting = false;
+                            w.release_mouse();
+                        }
+                        return;
+                    }
                     st.hover_canvas_pos = ev.sample.position;
                     st.hover_doc_pos = to_doc(ev.sample.position);
                     st.cursor_in_canvas = true;
@@ -840,7 +856,8 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                     }
                 };
 
-                cb.on_mouse_move = [&st, cur, to_doc](MouseMoveEvent& ev) {
+                cb.on_mouse_move = [&st, cur, &w, to_doc](MouseMoveEvent& ev) {
+                    if (!w.is_window_focused()) return;
                     st.hover_canvas_pos = ev.position;
                     st.hover_doc_pos = to_doc(ev.position);
                     st.cursor_in_canvas = true;
@@ -1078,6 +1095,40 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                         sc.paint_line({center.x - 4.0f, center.y}, {center.x + 4.0f, center.y}, pal.accent, 1.2f);
                         sc.paint_line({center.x, center.y - 4.0f}, {center.x, center.y + 4.0f}, pal.accent, 1.2f);
                     }
+                }
+                const bool show_eyedropper = !cur->doc.isTransformActive() &&
+                                             !st.scrub_zooming && !st.rotating_view &&
+                                             !st.space_held && !st.panning && !st.r_held &&
+                                             st.cursor_in_canvas &&
+                                             ((st.alt_held && !st.ctrl_held) || st.eyedropping ||
+                                              st.tool == ActiveTool::Eyedropper);
+                if (show_eyedropper) {
+                    const Vec2 tip = st.hover_canvas_pos;
+                    const Color ink_dark = rgb(0x111211).mul_alpha(0.92f);
+                    const Color ink_light = rgb(0xFFFFFF).mul_alpha(0.96f);
+                    const Vec2 p1{tip.x + 2.5f, tip.y - 2.5f};
+                    const Vec2 p2{tip.x + 11.5f, tip.y - 11.5f};
+                    const Vec2 c0{tip.x + 8.5f, tip.y - 14.5f};
+                    const Vec2 c1{tip.x + 14.5f, tip.y - 8.5f};
+                    const Vec2 b0{tip.x + 11.5f, tip.y - 11.5f};
+                    const Vec2 b1{tip.x + 16.0f, tip.y - 16.0f};
+                    // Dark outline pass
+                    sc.paint_line(tip, p1, ink_dark, 3.6f);
+                    sc.paint_line(p1, p2, ink_dark, 6.2f);
+                    sc.paint_line(c0, c1, ink_dark, 4.4f);
+                    sc.paint_line(b0, b1, ink_dark, 7.6f);
+                    // Body and collar pass
+                    sc.paint_line(tip, p1, ink_light, 1.8f);
+                    sc.paint_line(p1, p2, ink_light, 3.8f);
+                    sc.paint_line(c0, c1, ink_light, 2.2f);
+                    sc.paint_line(b0, b1, ink_dark, 5.2f);
+                    // Sampled/active color preview inside the barrel
+                    sc.paint_line({tip.x + 4.2f, tip.y - 4.2f}, {tip.x + 9.2f, tip.y - 9.2f},
+                                  st.primary_color, 2.0f);
+                    // Precise sampling point anchored at the tip
+                    sc.paint_quad({{tip.x - 1.5f, tip.y - 1.5f, 3.0f, 3.0f},
+                                   ink_light, ink_light, GradientDirection::None,
+                                   ink_dark, 1.0f, Corners::all(1.5f), false});
                 }
                 // Render live remote peer cursors during active multiplayer sessions
                 if (st.session_mgr.is_active()) {
