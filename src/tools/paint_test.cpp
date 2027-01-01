@@ -539,6 +539,16 @@ int main() {
         doubled.setPoints({{0.0f, 0.0f}, {0.5f, 0.2f}, {0.5f, 0.8f}, {1.0f, 1.0f}});
         check(doubled.points().size() == 3,
               "two points on the same x are one point: there is no slope between them");
+
+        // Quadratic B-spline curves ease smoothly past flat corners instead of clamping
+        // flat between repeated heights or snapping to 1.0 before the final segment.
+        Curve bspline;
+        bspline.setPoints({{0.0f, 0.04f}, {0.264f, 0.04f}, {0.609f, 0.843f}, {1.0f, 1.0f}});
+        bspline.setInterpolation(CurveInterp::QuadBSpline);
+        const float early = bspline.value(0.20f);
+        const float mid = bspline.value(0.30f);
+        check(early > 0.08f && early < 0.14f && mid > 0.18f && mid < 0.24f,
+              "quadratic B-spline rises smoothly through a flat corner");
     }
 
     // ---- the watercolor columns land where they belong ----

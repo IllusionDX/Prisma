@@ -12,11 +12,17 @@ struct CurvePoint {
     bool operator==(const CurvePoint &other) const { return x == other.x && y == other.y; }
 };
 
+// How a curve interpolates between its control points.
+// Hermite keeps a monotone cubic through every point; QuadBSpline evaluates a
+// piecewise quadratic B-spline through the midpoint-subdivided control polygon.
+enum class CurveInterp {
+    Hermite,
+    QuadBSpline,
+};
+
 // A response curve: what a sensor reports against what the brush is given, both from
 // nothing to everything. The points are sorted by x, the first sits at nothing and the
-// last at everything, and between them the curve is a monotone cubic: monotone because a
-// curve that dipped would make a light touch paint harder than a firm one, which is never
-// what anyone means.
+// last at everything.
 //
 // The identity - (0,0) to (1,1) - is the default, and a curve with two points is the
 // straight line between them rather than a special case. It shapes the tablet's pressure
@@ -27,6 +33,8 @@ public:
     Curve();
 
     const std::vector<CurvePoint> &points() const { return points_; }
+    CurveInterp interpolation() const { return interp_; }
+    void setInterpolation(CurveInterp mode) { interp_ = mode; }
 
     // Takes a whole curve, sorts it, clamps it and makes the ends span the range.
     void setPoints(const std::vector<CurvePoint> &points);
@@ -50,7 +58,8 @@ private:
     void rebuild();
 
     std::vector<CurvePoint> points_;
-    std::vector<float> slopes_;   // the tangent at each point, for the interpolator
+    std::vector<float> slopes_;   // the tangent at each point, for the Hermite interpolator
+    CurveInterp interp_ = CurveInterp::Hermite;
 };
 
 } // namespace prisma

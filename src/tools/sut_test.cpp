@@ -149,10 +149,9 @@ bool buildSut(const std::string &path)
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         const std::string size = effector(0x10, {20}, {{{0.0, 0.0}, {0.5, 0.5}, {1.0, 1.0}}});
-        // Pressure, tilt and velocity at once: the tilt is not mapped here, and the
-        // velocity's block has to be read as the velocity's. A skipped input whose block
-        // is not walked hands the next input somebody else's curve.
-        const std::string flow = effector(0x70, {0, 100, 30, 0},
+        // Pressure, tilt, velocity and random: random carries only its header minimum (76%)
+        // with no trailing curve block.
+        const std::string flow = effector(0xF0, {0, 100, 30, 76},
                                           {{{0.0, 0.0}, {1.0, 1.0}},
                                            {{0.0, 1.0}, {1.0, 0.0}},
                                            {{0.0, 0.0}, {1.0, 0.5}}});
@@ -276,6 +275,11 @@ int main(int argc, char **argv)
         if (fast != nullptr)
             check(std::abs(fast->curve.points()[1].y - 0.65f) < 0.01f,
                   "with its own minimum applied");
+        const Dynamic *randFlow = brush.dynamics.find(DynParam::Opacity, Sensor::Random);
+        check(randFlow != nullptr && randFlow->curve.points().size() == 2
+                  && std::abs(randFlow->curve.points()[0].y - 0.76f) < 0.01f
+                  && std::abs(randFlow->curve.points()[1].y - 1.0f) < 0.01f,
+              "random without a curve block uses the header minimum");
         check(brush.dynamics.find(DynParam::Opacity, Sensor::TiltX) == nullptr,
               "the input this program cannot follow is left out");
         check(brush.tipPng.size() == png.size()

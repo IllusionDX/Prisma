@@ -390,6 +390,8 @@ void fnv1a_str(uint64_t& h, const std::string& s) noexcept {
 
 void fnv1a_curve(uint64_t& h, const prisma::Curve& c) noexcept {
     const auto& pts = c.points();
+    const uint32_t interp = static_cast<uint32_t>(c.interpolation());
+    fnv1a_val(h, interp);
     const uint32_t n = static_cast<uint32_t>(pts.size());
     fnv1a_val(h, n);
     for (const auto& pt : pts) {
@@ -415,6 +417,7 @@ prisma::Curve shape_curve_with_min(const prisma::Curve& src, float min_frac) {
         pts.push_back({pt.x, lo + (1.0f - lo) * pt.y});
     }
     if (pts.size() >= 2) out.setPoints(pts);
+    out.setInterpolation(src.interpolation());
     return out;
 }
 

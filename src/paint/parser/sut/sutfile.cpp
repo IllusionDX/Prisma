@@ -203,7 +203,22 @@ bool addEffector(const std::vector<uint8_t> &blob, DynParam param, Dynamics &dyn
         if ((flags & input.flag) == 0) continue;
         std::vector<CurvePoint> points;
         size_t next = at;
-        if (!readCurveBlock(blob, at, points, next)) return added;
+        const bool hasBlock = readCurveBlock(blob, at, points, next);
+        if (!hasBlock) {
+            // The random input stores only a minimum floor in the header with no curve block.
+            if (input.flag == 0x80 && input.mapped) {
+                const double minimum =
+                    double(int32_t(bigEndian32(&blob[size_t(input.minimumWord) * 4]))) / 100.0;
+                const float lo = float(std::clamp(minimum, 0.0, 1.0));
+                Curve curve;
+                curve.setPoints({{0.0f, lo}, {1.0f, 1.0f}});
+                curve.setInterpolation(CurveInterp::QuadBSpline);
+                dynamics.add(param, input.sensor, curve);
+                added = true;
+                continue;
+            }
+            return added;
+        }
         at = next;
         if (!input.mapped) continue;
         const double minimum = double(int32_t(bigEndian32(&blob[size_t(input.minimumWord) * 4])));
@@ -220,6 +235,7 @@ bool addEffector(const std::vector<uint8_t> &blob, DynParam param, Dynamics &dyn
         }
         Curve curve;
         curve.setPoints(mapped);
+        curve.setInterpolation(CurveInterp::QuadBSpline);
         dynamics.add(param, input.sensor, curve);
         added = true;
     }

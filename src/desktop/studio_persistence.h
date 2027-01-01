@@ -112,13 +112,24 @@ inline nlohmann::json serialize_curve_json(const prisma::Curve& c) {
     for (const auto& pt : c.points()) {
         arr.push_back(nlohmann::json::array({pt.x, pt.y}));
     }
+    if (c.interpolation() == prisma::CurveInterp::QuadBSpline) {
+        return nlohmann::json{{"interp", "qbspline"}, {"points", std::move(arr)}};
+    }
     return arr;
 }
 
 inline void deserialize_curve_json(const nlohmann::json& j, prisma::Curve& out) {
-    if (!j.is_array() || j.size() < 2) return;
+    const nlohmann::json* pts_json = &j;
+    prisma::CurveInterp interp = prisma::CurveInterp::Hermite;
+    if (j.is_object() && j.contains("points") && j["points"].is_array()) {
+        pts_json = &j["points"];
+        if (j.value("interp", std::string()) == "qbspline") {
+            interp = prisma::CurveInterp::QuadBSpline;
+        }
+    }
+    if (!pts_json->is_array() || pts_json->size() < 2) return;
     std::vector<prisma::CurvePoint> pts;
-    for (const auto& item : j) {
+    for (const auto& item : *pts_json) {
         if (item.is_array() && item.size() >= 2 && item[0].is_number() && item[1].is_number()) {
             pts.push_back({
                 std::clamp(item[0].get<float>(), 0.0f, 1.0f),
@@ -128,6 +139,7 @@ inline void deserialize_curve_json(const nlohmann::json& j, prisma::Curve& out) 
     }
     if (pts.size() >= 2) {
         out.setPoints(pts);
+        out.setInterpolation(interp);
     }
 }
 
