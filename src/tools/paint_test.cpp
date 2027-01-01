@@ -641,6 +641,46 @@ int main() {
         check(half > sharp && half < soft, "half the stretch lands between the sharp and the blur");
     }
 
+    // ---- each mixing mode weights the ink its own way ----
+    //
+    // Running color mixes the picked colour into the ink by the amount of paint; Blend has
+    // no paint share of its own: the carried colour meets the ink by the span's coverage
+    // weight, half at a full footprint. Read on a white canvas with black ink.
+    {
+        const auto wetValue = [](int mode, float amount) {
+            Document doc;
+            doc.reset(96, 96);
+            for (int y = 0; y < 96; ++y)
+                for (int x = 0; x < 96; ++x) setLayerPixel8(doc, 0, x, y, 0xFFFFFFFFu);
+            doc.markAllDirty();
+            doc.recomposite();
+            Painter p;
+            p.brush.size = 30.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.antialias = 2;
+            p.brush.opacity = 1.0f;
+            p.brush.flow = 1.0f;
+            p.brush.colorMixing = true;
+            p.brush.colorMixingMode = mode;
+            p.brush.perceptualMixing = false;
+            p.brush.amountOfPaint = amount;
+            p.brush.densityOfPaint = 1.0f;
+            p.brush.colorStretch = 1.0f;
+            p.begin(doc, 48.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.move(48.0f, 48.0f, 1.0f, 0.0f);
+            p.end();
+            doc.recomposite();
+            return int(doc.compositePixel8(48, 48) & 0xFF);
+        };
+        const int running = wetValue(1, 0.75f);
+        const int blend = wetValue(0, 0.75f);
+        check(running >= 40 && running <= 80,
+              "Running color keeps a quarter of the canvas colour at 75% ink");
+        check(blend >= 110 && blend <= 146,
+              "Blend meets the ink half way at a full footprint");
+        check(wetValue(0, 0.10f) == blend, "Blend ignores the amount of paint");
+    }
+
     // ---- the pickup follows the sample through a 50 ms filter ----
     //
     // The picked colour is not the last sample: it follows it with a first-order lag whose

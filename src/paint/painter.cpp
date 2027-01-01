@@ -784,16 +784,18 @@ uint32_t Painter::mixWetColor(float x, float y, float radius, uint32_t fgColor, 
         return (fgColor & 0xFF000000u) | rb | (gb << 8) | (bb << 16);
     }
 
-    float amount = std::clamp(brush.amountOfPaint * amountFactor, 0.0f, 1.0f);
-    if (brush.colorMixingMode == 1) {
-        // Running color: softer paint load and wet dilution.
-        amount *= 0.65f;
-    }
+    const float amount = std::clamp(brush.amountOfPaint * amountFactor, 0.0f, 1.0f);
     flowOut *= density;
 
     if (!pickupValid_) return fgColor;
     float outR, outG, outB;
-    const float canvasWeight = (1.0f - amount) * std::clamp(pickupA_, 0.0f, 1.0f);
+    // Running color mixes the picked colour into the ink by the amount of paint. Blend has no
+    // paint share of its own: the carried colour meets the ink by the coverage weight the
+    // span uses - half at a full footprint, the ink alone where there is no coverage.
+    const float cover = std::clamp(pickupA_, 0.0f, 1.0f);
+    const float canvasWeight = brush.colorMixingMode == 0
+                                   ? cover / (1.0f + cover)
+                                   : (1.0f - amount) * cover;
     blendColors(fgR, fgG, fgB, pickupR_, pickupG_, pickupB_, canvasWeight, brush.perceptualMixing,
                 brush.lmsLinearity, outR, outG, outB);
     const uint32_t rb = static_cast<uint32_t>(std::clamp(std::lround(outR * 255.0f), 0l, 255l));
