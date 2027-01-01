@@ -4,6 +4,7 @@ set(PRISMA_DESKTOP_CORE_SOURCES
     dock/dock_layout.cpp
     studio_brushes.cpp
     studio_io.cpp
+    studio_store.cpp
 )
 
 set(PRISMA_DESKTOP_UI_SOURCES

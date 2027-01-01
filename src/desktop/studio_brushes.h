@@ -289,6 +289,7 @@ struct BrushLibrary {
 
 // Initializes `lib` with the complete bundled studio folders and 15 factory presets.
 void build_default_brush_library(BrushLibrary& out);
+const std::vector<BrushPreset>& factory_brush_presets();
 
 // Finds the pristine factory baseline for a built-in preset ID (nullptr if custom).
 const BrushPreset* find_factory_brush_preset(const std::string& id);
@@ -302,10 +303,10 @@ void resolve_preset_materials(BrushPreset& bp);
 // Applies every BrushPreset parameter, material mask, and dynamic curve to `painter`.
 void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, prisma::Painter& painter);
 
-// Persistence to/from brush-library.json (+ sidecar PNG assets for custom tips/textures).
+// Persistence to/from SQLite prisma.db (default) or legacy .json paths.
 std::filesystem::path default_brush_library_path();
-bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& json_path = default_brush_library_path());
-bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_path = default_brush_library_path());
+bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& path = default_brush_library_path());
+bool load_brush_library(BrushLibrary& out, const std::filesystem::path& path = default_brush_library_path());
 
 // Decodes a custom tip or texture mask from an external PNG file on disk.
 bool load_tip_mask_from_png_file(const std::string& png_path, prisma::TipMask& out_tip);

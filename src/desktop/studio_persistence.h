@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "studio_session.h"
+#include "studio_store.h"
 
 namespace prisma::desktop {
 
@@ -145,11 +146,8 @@ inline void deserialize_curve_json(const nlohmann::json& j, prisma::Curve& out) 
 
 inline void load_studio_settings(StudioSettings& out) {
     try {
-        const auto p = studio_settings_path();
-        std::ifstream f(p, std::ios::binary);
-        if (!f) return;
-        nlohmann::json j = nlohmann::json::parse(f, nullptr, false);
-        if (!j.is_object()) return;
+        nlohmann::json j;
+        if (!load_settings_json_db(j) || !j.is_object()) return;
 
         out.dark_theme = j.value("dark_theme", out.dark_theme);
         out.ui_scale = std::clamp(j.value("ui_scale", out.ui_scale), 0.85f, 1.50f);
@@ -229,9 +227,6 @@ inline void load_studio_settings(StudioSettings& out) {
 
 inline void save_studio_settings(const StudioSettings& s) {
     try {
-        const auto p = studio_settings_path();
-        std::error_code ec;
-        std::filesystem::create_directories(p.parent_path(), ec);
         nlohmann::json j = {
             {"dark_theme", s.dark_theme},
             {"ui_scale", s.ui_scale},
@@ -280,20 +275,7 @@ inline void save_studio_settings(const StudioSettings& s) {
             {"key_bindings", s.key_bindings},
             {"dock_layout", s.dock_layout_json}
         };
-        const auto tmp = p.string() + ".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            if (!f) return;
-            f << j.dump(2);
-            f.flush();
-            if (!f.good()) return;
-        }
-        std::filesystem::rename(tmp, p, ec);
-        if (ec) {
-            std::filesystem::remove(p, ec);
-            ec.clear();
-            std::filesystem::rename(tmp, p, ec);
-        }
+        save_settings_json_db(j);
     } catch (...) {
         // Non-fatal persistence error
     }

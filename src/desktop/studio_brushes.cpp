@@ -13,6 +13,7 @@
 #include "paint/pngcodec.h"
 #endif
 #include "studio_persistence.h"
+#include "studio_store.h"
 
 namespace prisma::desktop {
 
@@ -968,6 +969,10 @@ void build_default_brush_library(BrushLibrary& out) {
     out.next_custom_seq = 1;
 }
 
+const std::vector<BrushPreset>& factory_brush_presets() {
+    return factory_presets_list();
+}
+
 const BrushPreset* find_factory_brush_preset(const std::string& id) {
     for (const auto& p : factory_presets_list()) {
         if (p.id == id) return &p;
@@ -1226,7 +1231,7 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
 }
 
 std::filesystem::path default_brush_library_path() {
-    return studio_config_dir() / "brush-library.json";
+    return studio_store_path();
 }
 
 bool load_tip_mask_from_png_file(const std::string& png_path, prisma::TipMask& out_tip) {
@@ -1288,6 +1293,9 @@ bool load_texture_mask_from_png_file(const std::string& png_path, prisma::Textur
 }
 
 bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& json_path) {
+    if (json_path.extension() != ".json") {
+        return save_brush_library_db(lib, json_path);
+    }
     try {
         std::error_code ec;
         const auto base_dir = json_path.parent_path();
@@ -1451,7 +1459,9 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
             // not is the same file it was before this existed.
             if (!p.pressure_mix_color_curve.identity())
                 pj["pressureMixColorCurve"] = serialize_curve_json(p.pressure_mix_color_curve);
+            if (!p.pressure_mix_blur_curve.identity())
                 pj["pressureMixBlurCurve"] = serialize_curve_json(p.pressure_mix_blur_curve);
+            if (!p.pressure_texture_curve.identity())
                 pj["pressureTextureCurve"] = serialize_curve_json(p.pressure_texture_curve);
             if (!p.pressure_mix_alpha_curve.identity())
                 pj["pressureMixAlphaCurve"] = serialize_curve_json(p.pressure_mix_alpha_curve);
@@ -1495,6 +1505,9 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
 }
 
 bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_path) {
+    if (json_path.extension() != ".json") {
+        return load_brush_library_db(out, json_path);
+    }
     build_default_brush_library(out);
     try {
         std::ifstream f(json_path, std::ios::binary);

@@ -20,6 +20,7 @@
 #include "studio_persistence.h"
 #include "studio_session.h"
 #include "studio_state.h"
+#include "studio_store.h"
 
 using namespace prisma::desktop;
 using Catch::Approx;
@@ -168,6 +169,80 @@ TEST_CASE("Brush library JSON and sidecar persistence round-trip", "[desktop][br
     CHECK(rcus.dual_brush_enabled);
     CHECK(rcus.dual_brush_mode == 2);
     CHECK(rcus.spraying_enabled);
+
+    // SQLite store round-trip: deduplicated binary assets, extra_tips ordering, and orphan pruning
+    {
+        const fs::path db_file = tmp_dir / "prisma.db";
+        std::error_code db_ec;
+        fs::remove(db_file, db_ec);
+
+        BrushLibrary db_lib{};
+        build_default_brush_library(db_lib);
+
+        BrushPreset b1{};
+        b1.id = "custom_db_1";
+        b1.name = "DB Multi Tip 1";
+        b1.is_builtin = false;
+        b1.tip_id = "custom:custom_db_1";
+        b1.tip.width = 8;
+        b1.tip.height = 8;
+        b1.tip.alpha.assign(64u, 200u);
+        prisma::TipMask et1, et2;
+        et1.width = 8; et1.height = 8; et1.alpha.assign(64u, 110u);
+        et2.width = 8; et2.height = 8; et2.alpha.assign(64u, 55u);
+        b1.extra_tips = {et1, et2};
+        b1.texture_id = "custom:shared_tex";
+        b1.texture.width = 16;
+        b1.texture.height = 16;
+        b1.texture.level.assign(256u, 90u);
+        b1.texture_depth = 0.7f;
+        b1.pattern_order = 1;
+        b1.ribbon = true;
+        db_lib.presets.push_back(b1);
+
+        // Second brush shares the exact same texture -> must deduplicate to 1 asset row
+        BrushPreset b2 = b1;
+        b2.id = "custom_db_2";
+        b2.name = "DB Multi Tip 2";
+        b2.extra_tips.clear();
+        db_lib.presets.push_back(b2);
+        db_lib.active_preset_id = b1.id;
+
+        REQUIRE(save_brush_library(db_lib, db_file));
+        REQUIRE(fs::exists(db_file));
+        // 3 distinct tips (200, 110, 55) + 1 shared texture (90) = 4 assets total
+        CHECK(count_store_assets(db_file) == 4);
+
+        BrushLibrary db_loaded{};
+        REQUIRE(load_brush_library(db_loaded, db_file));
+        CHECK(db_loaded.active_preset_id == b1.id);
+        const int i1 = db_loaded.find_preset_index(b1.id);
+        REQUIRE(i1 >= 0);
+        const auto& rb1 = db_loaded.presets[static_cast<size_t>(i1)];
+        CHECK(rb1.tip.valid());
+        CHECK(rb1.tip.alpha[0] == 200u);
+        REQUIRE(rb1.extra_tips.size() == 2);
+        CHECK(rb1.extra_tips[0].alpha[0] == 110u);
+        CHECK(rb1.extra_tips[1].alpha[0] == 55u);
+        CHECK(rb1.texture.valid());
+        CHECK(rb1.texture.level[0] == 90u);
+        CHECK(rb1.pattern_order == 1);
+        CHECK(rb1.ribbon);
+
+        // Deleting b1 prunes its unique extra tips (2 assets) while preserving shared tip & texture
+        db_loaded.presets.erase(db_loaded.presets.begin() + i1);
+        REQUIRE(save_brush_library(db_loaded, db_file));
+        CHECK(count_store_assets(db_file) == 2);
+
+        // Settings key/value round-trip inside the same prisma.db
+        nlohmann::json s_in = {{"dark_theme", false}, {"ui_scale", 1.25f}, {"enable_wintab", true}};
+        REQUIRE(save_settings_json_db(s_in, db_file));
+        nlohmann::json s_out;
+        REQUIRE(load_settings_json_db(s_out, db_file));
+        CHECK(s_out["dark_theme"] == false);
+        CHECK(s_out["ui_scale"].get<float>() == Approx(1.25f));
+        CHECK(s_out["enable_wintab"] == true);
+    }
     CHECK(rcus.particle_density == 7);
 #ifdef PRISMA_HAVE_PNG
     CHECK(rcus.tip.valid());
@@ -583,12 +658,12 @@ TEST_CASE("Canvas cursor switches cleanly between Hidden (brush), Hand (Space), 
     st.scrub_zoom_out = true;
     CHECK(probe_cursor() == prismaui::CursorKind::ZoomOut);
 
-    // 4. Holding Alt alone temporarily switches to Eyedropper crosshair cursor without changing tool
+    // 4. Holding Alt alone temporarily hides the OS cursor while the pipette overlay renders
     st.space_held = false;
     st.ctrl_held = false;
     st.scrub_zooming = false;
     st.alt_held = true;
-    CHECK(probe_cursor() == prismaui::CursorKind::Crosshair);
+    CHECK(probe_cursor() == prismaui::CursorKind::Hidden);
     CHECK(st.tool == ActiveTool::Brush);
     st.alt_held = false;
     CHECK(probe_cursor() == prismaui::CursorKind::Hidden);
