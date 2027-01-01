@@ -35,6 +35,13 @@ public:
                          float hardness, float flow, float antialias = 0.0f,
                          const DabTexture& texture = {});
 
+    // The stamp a flat dab falls to when its narrow axis is too thin for the rim band: a
+    // rectangle along the long axis whose breadth fades from the middle of the band out
+    // and whose short ends are cut by their pixel coverage.
+    IntRect stampQuad(float x, float y, float radius, float aspect, float angle,
+                      float hardness, float flow, float antialias,
+                      const DabTexture& texture);
+
     // Max-blends a bitmap tip: the coverage of a point is the tip's own, sampled
     // bilinearly, scaled so the tip's width spans `radius` pixels each way from the
     // center. Returns the rect it changed.

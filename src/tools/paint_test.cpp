@@ -2440,6 +2440,44 @@ int main() {
         check(built >= 200, "dabs build up to full alpha at half flow");
     }
 
+    // ---- a flat narrow dab falls to the quad stamp ----
+    //
+    // When the rim band does not fit the narrow axis the dab stops being an ellipse: it is
+    // a rectangle along the long axis, full until the band starts, fading to zero at the
+    // end, and its short ends are cut by their pixel coverage.
+    {
+        const auto dabAlpha = [](float cx, float cy, float dx, float dy) {
+            Document doc;
+            doc.reset(64, 64);
+            Painter p;
+            p.brush.size = 40.0f;       // radius 20, long half extent 19.2, band 3.0
+            p.brush.hardness = 1.0f;
+            p.brush.antialias = 1;
+            p.brush.thickness = 0.1f;   // minor 2.0, short half extent 1.5
+            p.brush.flow = 0.5f;
+            p.brush.opacity = 1.0f;
+            p.begin(doc, cx, cy, 1.0f, 0xFF000000u, false, 0.0f);
+            p.end();
+            doc.recomposite();
+            return alphaAt(doc, int(cx + dx), int(cy + dy));
+        };
+        const int centre = dabAlpha(32.5f, 32.5f, 0.0f, 0.0f);
+        const int full = dabAlpha(32.5f, 32.5f, 15.0f, 0.0f);
+        const int fade = dabAlpha(32.5f, 32.5f, 18.0f, 0.0f);   // (19.2 - 18) / 3 * 0.5
+        const int gone = dabAlpha(32.5f, 32.5f, 20.0f, 0.0f);
+        const int inside = dabAlpha(32.5f, 32.5f, 0.0f, 1.0f);
+        const int off = dabAlpha(32.5f, 32.5f, 0.0f, 2.0f);
+        const int cut = dabAlpha(32.0f, 32.0f, 0.0f, 1.5f);     // half a pixel in
+        std::printf("     quad dab: centre %d full %d fade %d gone %d inside %d off %d cut %d\n",
+                    centre, full, fade, gone, inside, off, cut);
+        check(centre >= 120 && centre <= 134, "the quad dab is solid at its middle");
+        check(full == centre, "and stays solid to the start of the band");
+        check(fade >= 45 && fade <= 58, "then fades over the band's width");
+        check(gone == 0, "and ends at its long extent");
+        check(inside == centre && off == 0, "its short side spans about 1.5 pixels either way");
+        check(cut >= 55 && cut <= 72, "its short end is cut by the pixel's coverage");
+    }
+
     // ---- the batch contract's evaluator agrees with the reference stamp ----
     //
     // The soft profile rides in the batch descriptor the SIMD and GPU kernels evaluate; the

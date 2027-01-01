@@ -86,6 +86,11 @@ IntRect StrokeMask::stampEllipse(float x, float y, float radius, float aspect, f
     if (!valid() || radius <= 0.0f || flow <= 0.0f) return rect;
 
     const float aa = std::max(0.0f, antialias);
+    // A narrow dab whose rim band would not fit falls to the quad stamp.
+    const float minor = radius * clampedAspect;
+    const float band = aa > 0.0f ? std::min(minor, aa) : 0.0f;
+    if (band * 0.5f + 2.0f > minor)
+        return stampQuad(x, y, radius, clampedAspect, angle, hardness, flow, aa, texture);
     const float reach = radius + aa * 0.5f;
     const float halfW = reach;
     const float halfH = reach * clampedAspect + aa * 0.5f;
@@ -134,6 +139,89 @@ IntRect StrokeMask::stampEllipse(float x, float y, float radius, float aspect, f
                     if (v > current) {
                         if (!data) data = grid_.ensureTile(tx, ty).data();
                         data[o] = v;
+                    }
+                }
+            }
+        }
+    }
+
+    rect = {x0, y0, x1, y1};
+    bounds_.merge(rect);
+    return rect;
+}
+
+IntRect StrokeMask::stampQuad(float x, float y, float radius, float aspect, float angle,
+                              float hardness, float flow, float antialias,
+                              const DabTexture &texture) {
+    IntRect rect;
+    if (!valid() || radius <= 0.0f || flow <= 0.0f) return rect;
+    const float minor = radius * aspect;
+    const float aa = std::max(0.0f, antialias);
+    // Half extents: the short sides shrink by half a pixel, the long sides by a little more
+    // than their own rounding, and the AA band is widened by the rim and capped to what is
+    // left before the stencil end.
+    const float across = std::max(minor - 0.5f, minor * 0.5f);
+    const float along = std::max(radius - 0.8f, radius * 0.8f);
+    float band = aa > 0.0f ? std::min(minor, aa) : 0.0f;
+    if (aa > 0.0f) {
+        band = std::min(band + 1.5f, along - 0.75f);
+        if (band < 0.0f) band = 0.0f;
+    }
+    const float ca = std::cos(angle);
+    const float sa = std::sin(angle);
+    const float halfX = std::fabs(along * ca) + std::fabs(across * sa) + 1.0f;
+    const float halfY = std::fabs(along * sa) + std::fabs(across * ca) + 1.0f;
+    const int x0 = (int)std::floor(x - halfX);
+    const int x1 = (int)std::ceil(x + halfX) + 1;
+    const int y0 = (int)std::floor(y - halfY);
+    const int y1 = (int)std::ceil(y + halfY) + 1;
+    if (x1 <= x0 || y1 <= y0) return rect;
+    grid_.include(x0, y0);
+    grid_.include(x1 - 1, y1 - 1);
+
+    const float alpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const BrushDab dab = makeBrushDab(radius, hardness, 0.0f);
+    const float invAspect = 1.0f / aspect;
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min(x1, (tx + 1) * kTileSize);
+
+            uint8_t *data = nullptr;
+            if (TileGrid<1>::Tile *existing = grid_.tile(tx, ty))
+                data = existing->data();
+
+            for (int py = row0; py < row1; ++py) {
+                for (int pxi = col0; pxi < col1; ++pxi) {
+                    const float dx = pxi + 0.5f - x;
+                    const float dy = py + 0.5f - y;
+                    const float u = dx * ca + dy * sa;        // along the long axis
+                    const float v = dy * ca - dx * sa;        // across it
+                    const float du = std::fabs(u);
+                    if (du >= along) continue;
+                    float cov = 1.0f;
+                    if (band > 0.0f && along - band < du) cov = (along - du) / band;
+                    cov *= std::clamp(across + 0.5f - std::fabs(v), 0.0f, 1.0f);
+                    if (cov <= 0.0f) continue;
+                    if (dab.soft) {
+                        const float rx = u;
+                        const float ry = v * invAspect;
+                        cov *= dab.profileAt(std::sqrt(rx * rx + ry * ry) * dab.invRadius);
+                        if (cov <= 0.0f) continue;
+                    }
+                    const float shaped = texture.active()
+                                             ? texture.modulate(cov, float(pxi) + 0.5f,
+                                                                float(py) + 0.5f, x, y)
+                                             : cov;
+                    const uint8_t val = (uint8_t)std::clamp(shaped * alpha, 0.0f, 255.0f);
+                    const size_t o = TileGrid<1>::tileOffset(pxi, py);
+                    const uint8_t current = data ? data[o] : 0;
+                    if (val > current) {
+                        if (!data) data = grid_.ensureTile(tx, ty).data();
+                        data[o] = val;
                     }
                 }
             }

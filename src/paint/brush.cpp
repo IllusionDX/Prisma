@@ -16,18 +16,18 @@ float hardnessProfile(float hardness, float dn) {
     return dn >= join ? 2.0f * (1.0f - e) * (1.0f - e) : 1.0f - 2.0f * e * e;
 }
 
+float BrushDab::profileAt(float dn) const {
+    if (dn >= 1.0f) return 0.0f;
+    if (!soft || dn <= profile) return 1.0f;
+    const float e = (dn - profile) * invSpan;
+    return dn >= join ? 2.0f * (1.0f - e) * (1.0f - e) : 1.0f - 2.0f * e * e;
+}
+
 float BrushDab::coverage(float dist2) const {
     if (radius <= 0.0f) return 0.0f;
     const float d = std::sqrt(dist2);
     if (d >= radius) return 0.0f;
-    float cov = 1.0f;
-    if (soft) {
-        const float dn = d * invRadius;
-        if (dn > profile) {
-            const float e = (dn - profile) * invSpan;
-            cov = dn >= join ? 2.0f * (1.0f - e) * (1.0f - e) : 1.0f - 2.0f * e * e;
-        }
-    }
+    float cov = profileAt(d * invRadius);
     if (aaBand > 0.0f) {
         const float rim = (radius - d) / aaBand;
         if (rim < 1.0f) cov *= rim > 0.0f ? rim : 0.0f;

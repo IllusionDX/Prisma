@@ -207,6 +207,9 @@ struct BrushDab {
     bool soft = false;      // the hardness profile is in play (hardness < 1)
 
     float coverage(float dist2) const;
+    // The hardness profile alone at a normalised distance (no rim band): 1 inside the
+    // profile, the two quadratic joins out to 1, 0 beyond the radius.
+    float profileAt(float dn) const;
 };
 
 BrushDab makeBrushDab(float radius, float hardness, float antialias);
