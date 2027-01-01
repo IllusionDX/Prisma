@@ -374,15 +374,22 @@ std::vector<std::vector<uint8_t>> materialFiles(sqlite3 *db)
 
 bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
 {
-    sqlite3 *db = nullptr;
-    if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
-        error = db != nullptr ? sqlite3_errmsg(db) : std::string("cannot open the file");
-        if (db != nullptr) sqlite3_close(db);
+    struct DbGuard {
+        sqlite3 *db = nullptr;
+        ~DbGuard()
+        {
+            if (db != nullptr) sqlite3_close(db);
+        }
+    };
+
+    DbGuard guard;
+    if (sqlite3_open_v2(path.c_str(), &guard.db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+        error = guard.db != nullptr ? sqlite3_errmsg(guard.db) : std::string("cannot open the file");
         return false;
     }
+    sqlite3 *db = guard.db;
     const auto giveUp = [&](const char *reason) {
         error = reason;
-        sqlite3_close(db);
         return false;
     };
 
@@ -526,7 +533,6 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
         }
     }
 
-    sqlite3_close(db);
     return true;
 }
 
