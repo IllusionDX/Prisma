@@ -2532,6 +2532,28 @@ int main() {
         check(rim > 6000 && rim < 7000, "the AA band ramps the rim");
     }
 
+    // ---- adjust by interval: the dab's flow follows the spacing the style's way ----
+    //
+    // Under a third of a radius the flow is three times the spacing fraction (and a
+    // flattened tip widens it back by the aspect); a dab of an interval-adjusted brush at
+    // spacing 0.1 lays down 0.3 of its flow.
+    {
+        Document doc;
+        doc.reset(32, 32);
+        Painter p;
+        p.brush.size = 20.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.opacity = 1.0f;
+        p.brush.flow = 1.0f;
+        p.brush.spacing = 0.1f;
+        p.brush.adjustDensityByGap = true;
+        p.begin(doc, 16.0f, 16.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.end();
+        doc.recomposite();
+        const int adjusted = alphaAt(doc, 16, 16);
+        check(adjusted > 68 && adjusted < 84, "adjust by interval scales the dab's flow by three times the spacing");
+    }
+
     // The eraser removes alpha instead of adding color.
     {
         Document doc;

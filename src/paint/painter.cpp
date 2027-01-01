@@ -644,8 +644,14 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     float flow = density * brush.opacity * brush.flow;
     if (brush.startEndTarget == 2 || brush.startEndTarget == 3)
         flow *= startEnvelope();
-    if (brush.adjustDensityByGap)
-        flow *= std::clamp(brush.spacing / 0.15f, 0.08f, 1.0f);
+    // Adjust by interval: below a third of a radius the dab's flow follows the interval
+    // (three times the spacing fraction) and the flattening widens it back by the aspect.
+    // A brush whose tips layer by darken skips the adjustment.
+    if (brush.adjustDensityByGap && !brush.blendTipsByDarken) {
+        if (brush.spacing < 0.33f) flow *= brush.spacing * 3.0f;
+        const float thickness = std::clamp(brush.thickness, 0.05f, 1.0f);
+        if (thickness < 1.0f) flow /= thickness;
+    }
     // A dab under one pixel keeps its weight in the flow and lands one pixel wide.
     if (radius < 1.0f && (soft || brush.antialias != 0)) {
         flow *= brush.atLeastOnePixel ? std::max(0.51f, radius) : radius;
