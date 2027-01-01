@@ -2422,32 +2422,22 @@ int main() {
         check(withContrast(1.0f, 64) > 0.999f, "and a light one back to nothing");
     }
 
-    // ---- tips blended by darken keep the strongest coverage ----
-    //
-    // With the tips blended by darken a pixel keeps the strongest coverage any tip gave
-    // it, so a stroke at half flow stays at half alpha however many dabs cross it; the
-    // default lets the dabs build up to full.
+    // ---- dabs build up to full alpha at half flow ----
     {
-        const auto strokeAlpha = [](bool darken) {
-            Document doc;
-            doc.reset(64, 64);
-            Painter p;
-            p.brush.size = 30.0f;
-            p.brush.hardness = 1.0f;
-            p.brush.flow = 0.5f;
-            p.brush.opacity = 1.0f;
-            p.brush.blendTipsByDarken = darken;
-            p.begin(doc, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
-            p.move(44.0f, 32.0f, 1.0f, 10.0f);
-            p.move(20.0f, 32.0f, 1.0f, 20.0f);
-            p.end();
-            doc.recomposite();
-            return alphaAt(doc, 32, 32);
-        };
-        const int blended = strokeAlpha(true);
-        const int built = strokeAlpha(false);
-        check(blended >= 118 && blended <= 136, "the strongest tip wins at half flow");
-        check(built >= 200, "and without the flag the dabs build up");
+        Document doc;
+        doc.reset(64, 64);
+        Painter p;
+        p.brush.size = 30.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.flow = 0.5f;
+        p.brush.opacity = 1.0f;
+        p.begin(doc, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.move(44.0f, 32.0f, 1.0f, 10.0f);
+        p.move(20.0f, 32.0f, 1.0f, 20.0f);
+        p.end();
+        doc.recomposite();
+        const int built = alphaAt(doc, 32, 32);
+        check(built >= 200, "dabs build up to full alpha at half flow");
     }
 
     // ---- the batch contract's evaluator agrees with the reference stamp ----

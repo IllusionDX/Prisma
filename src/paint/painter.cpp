@@ -186,9 +186,6 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
                    ? false
                    : ((brush.accumulation == StrokeAccumulation::BuildUp && !opaqueNormalInk) ||
                       needsLivePerDab);
-    // Tips blended by darken keep the strongest coverage a pixel got: the stroke gathers
-    // in its mask, where the stamps already keep the maximum, and commits once.
-    if (brush.blendTipsByDarken && !needsLivePerDab) buildUp_ = false;
     // A wet stroke carries its colour pixel by pixel in the mix plane; a stroke without
     // mixing keeps one colour.
     mixPlaneActive_ = buildUp_ && brush.colorMixing && !erase_;
@@ -646,8 +643,7 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
         flow *= startEnvelope();
     // Adjust by interval: below a third of a radius the dab's flow follows the interval
     // (three times the spacing fraction) and the flattening widens it back by the aspect.
-    // A brush whose tips layer by darken skips the adjustment.
-    if (brush.adjustDensityByGap && !brush.blendTipsByDarken) {
+    if (brush.adjustDensityByGap) {
         if (brush.spacing < 0.33f) flow *= brush.spacing * 3.0f;
         const float thickness = std::clamp(brush.thickness, 0.05f, 1.0f);
         if (thickness < 1.0f) flow /= thickness;
