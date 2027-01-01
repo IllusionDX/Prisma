@@ -6,8 +6,8 @@
 #include <string>
 #include <unordered_map>
 
-#include "panels/studio_panels.h"
-#include "studio_state.h"
+#include "panels/panels.h"
+#include "app_state.h"
 
 namespace prisma::desktop::dock {
 

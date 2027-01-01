@@ -6,7 +6,7 @@
 
 #include "dock/dock_layout.h"
 #include "prismaui/prismaui.h"
-#include "widgets/studio_widgets.h"
+#include "widgets/widgets.h"
 
 namespace prisma::desktop {
 struct StudioAppState;

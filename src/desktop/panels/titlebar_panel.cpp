@@ -1,5 +1,5 @@
-#include "panels/studio_panels.h"
-#include "studio_io.h"
+#include "panels/panels.h"
+#include "document_io.h"
 
 #include <cmath>
 #include <cstdio>

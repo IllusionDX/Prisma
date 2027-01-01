@@ -13,14 +13,14 @@
 #include "dialogs/modal_host.h"
 #include "dock/dock_workspace.h"
 #include "paint/raster/vulkancompositor.h"
-#include "panels/studio_panels.h"
-#include "studio_actions.h"
-#include "studio_brushes.h"
-#include "studio_io.h"
-#include "studio_persistence.h"
-#include "studio_session.h"
-#include "studio_state.h"
-#include "studio_store.h"
+#include "panels/panels.h"
+#include "app_actions.h"
+#include "brush_library.h"
+#include "document_io.h"
+#include "app_settings.h"
+#include "document_session.h"
+#include "app_state.h"
+#include "app_store.h"
 
 using namespace prisma::desktop;
 using Catch::Approx;

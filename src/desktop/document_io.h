@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "studio_session.h"
+#include "document_session.h"
 
 namespace prisma::desktop {
 

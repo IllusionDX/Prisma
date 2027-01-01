@@ -1,4 +1,4 @@
-#include "panels/studio_panels.h"
+#include "panels/panels.h"
 
 #include <algorithm>
 #include <cmath>

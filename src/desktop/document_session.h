@@ -22,7 +22,7 @@
 #include "paint/raster/vulkandevice.h"
 #include "paint/threadpool.h"
 #include "prismaui/prismaui.h"
-#include "studio_brushes.h"
+#include "brush_library.h"
 
 namespace prisma::desktop {
 

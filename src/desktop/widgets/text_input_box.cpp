@@ -1,4 +1,4 @@
-#include "widgets/studio_widgets.h"
+#include "widgets/widgets.h"
 
 #include <algorithm>
 #include <memory>

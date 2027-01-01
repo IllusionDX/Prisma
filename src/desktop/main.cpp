@@ -12,11 +12,11 @@
 #endif
 
 #include "dialogs/modal_host.h"
-#include "panels/studio_panels.h"
-#include "studio_actions.h"
-#include "studio_io.h"
-#include "studio_persistence.h"
-#include "studio_state.h"
+#include "panels/panels.h"
+#include "app_actions.h"
+#include "document_io.h"
+#include "app_settings.h"
+#include "app_state.h"
 
 using namespace prismaui;
 using namespace prisma::desktop;

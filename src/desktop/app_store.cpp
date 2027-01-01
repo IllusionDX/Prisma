@@ -1,7 +1,7 @@
-#include "studio_store.h"
+#include "app_store.h"
 
-#include "studio_brushes.h"
-#include "studio_persistence.h"
+#include "brush_library.h"
+#include "app_settings.h"
 
 #include <sqlite3.h>
 #ifdef PRISMA_HAVE_ZLIB

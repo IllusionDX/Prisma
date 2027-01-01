@@ -1,4 +1,4 @@
-#include "studio_brushes.h"
+#include "brush_library.h"
 #include "paint/threadpool.h"
 
 #include <algorithm>
@@ -12,8 +12,8 @@
 #ifdef PRISMA_HAVE_PNG
 #include "paint/pngcodec.h"
 #endif
-#include "studio_persistence.h"
-#include "studio_store.h"
+#include "app_settings.h"
+#include "app_store.h"
 
 namespace prisma::desktop {
 

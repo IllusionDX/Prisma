@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "widgets/studio_widgets.h"
+#include "widgets/widgets.h"
 
 namespace prisma::desktop::widgets::detail {
 

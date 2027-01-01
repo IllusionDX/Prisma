@@ -10,8 +10,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "studio_session.h"
-#include "studio_store.h"
+#include "document_session.h"
+#include "app_store.h"
 
 namespace prisma::desktop {
 

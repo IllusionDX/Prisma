@@ -13,11 +13,11 @@
 #include "icons.h"
 #include "prismaui/prismaui.h"
 #include "net/session_manager.h"
-#include "studio_actions.h"
-#include "studio_brushes.h"
-#include "studio_persistence.h"
-#include "studio_session.h"
-#include "widgets/studio_widgets.h"
+#include "app_actions.h"
+#include "brush_library.h"
+#include "app_settings.h"
+#include "document_session.h"
+#include "widgets/widgets.h"
 
 namespace prisma::desktop {
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "prismaui/prismaui.h"
-#include "studio_state.h"
+#include "app_state.h"
 
 namespace prisma::desktop::panels {
 
