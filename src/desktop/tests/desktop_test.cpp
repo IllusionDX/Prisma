@@ -6,6 +6,7 @@
 #include <cmath>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -1517,4 +1518,141 @@ TEST_CASE("Color wheel inside right-docked RetainedView picks hue ring and SV sq
     send_mouse(prismaui::PointerAction::Move, ring_right, prismaui::pointer_buttons::Left);
     CHECK(std::fabs(st.hue_deg - hue_after_top) > 30.0f);
     send_mouse(prismaui::PointerAction::Up, ring_right, 0u);
+}
+
+TEST_CASE("Multiplayer SessionCode parsing and authoritative P2P WebSocket stroke sync",
+          "[desktop][net][multiplayer]") {
+    using namespace prisma::net;
+
+    // 1) SessionCode round-trips for Cloudflare Tunnel, LAN, Hosted Server, and Raw URL
+    {
+        const auto cf = SessionCode::make_cloudflare("https://cool-canvas-42.trycloudflare.com", "ab3k");
+        REQUIRE(cf.valid());
+        CHECK(cf.code == "CF-cool-canvas-42-AB3K");
+        CHECK(cf.ws_url == "wss://cool-canvas-42.trycloudflare.com");
+        CHECK(cf.room_pin == "AB3K");
+        const auto cf_parsed = SessionCode::parse(cf.code);
+        REQUIRE(cf_parsed.valid());
+        CHECK(cf_parsed.ws_url == cf.ws_url);
+        CHECK(cf_parsed.room_pin == "AB3K");
+
+        const auto lan = SessionCode::make_lan("127.0.0.1", 7777, "XY9Z");
+        REQUIRE(lan.valid());
+        const auto lan_parsed = SessionCode::parse(lan.code);
+        REQUIRE(lan_parsed.valid());
+        CHECK(lan_parsed.ws_url == "ws://127.0.0.1:7777");
+        CHECK(lan_parsed.room_pin == "XY9Z");
+
+        const auto srv = SessionCode::parse("PRISMA-ROOM42", "wss://sessions.prisma.app");
+        REQUIRE(srv.valid());
+        CHECK(srv.kind == SessionCode::Kind::HostedServer);
+        CHECK(srv.ws_url == "wss://sessions.prisma.app/room/ROOM42");
+    }
+
+    // 2) Live localhost WebSocket Host <-> Client authoritative session
+    DocumentTab host_tab{};
+    host_tab.init_blank(64, 64, 72.0, 0xFFFFFFFFu);
+    DocumentTab client_tab{};
+    client_tab.init_blank(32, 32, 72.0, 0xFF000000u);
+
+    SessionManager host;
+    HostOptions ho{};
+    ho.display_name = "HostArtist";
+    ho.bind_host = "127.0.0.1";
+    ho.port = 0; // Ephemeral port
+    ho.room_pin = "T42K";
+    ho.enable_cloudflare_tunnel = false;
+    ho.authority_mode = AuthorityMode::HostP2P;
+
+    std::string err;
+    REQUIRE(host.start_host(ho, err));
+    REQUIRE(host.bound_port() > 0);
+    const std::string join_code = SessionCode::make_lan("127.0.0.1", host.bound_port(), "T42K").code;
+
+    // Wrong PIN must be rejected cleanly
+    {
+        SessionManager bad_client;
+        JoinOptions bad_jo{};
+        bad_jo.display_name = "Intruder";
+        bad_jo.join_code_or_url = SessionCode::make_lan("127.0.0.1", host.bound_port(), "XXXX").code;
+        if (bad_client.join_session(bad_jo, err)) {
+            bool rejected = false;
+            for (int i = 0; i < 60 && !rejected; ++i) {
+                host.poll(host_tab.doc);
+                const auto r = bad_client.poll(client_tab.doc);
+                if (r.disconnected) rejected = true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            CHECK(rejected);
+        }
+    }
+
+    // Valid client connects and receives initial 64x64 .prisma document snapshot
+    SessionManager client;
+    JoinOptions jo{};
+    jo.display_name = "GuestArtist";
+    jo.join_code_or_url = join_code;
+    REQUIRE(client.join_session(jo, err));
+
+    bool welded = false;
+    for (int i = 0; i < 100 && !welded; ++i) {
+        host.poll(host_tab.doc);
+        const auto cr = client.poll(client_tab.doc);
+        if (cr.document_replaced && client.is_client_welcomed()) welded = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(welded);
+    CHECK(client_tab.doc.width() == 64);
+    CHECK(client_tab.doc.height() == 64);
+    CHECK(host.peers().size() == 2u);
+    CHECK(client.peers().size() == 2u);
+
+    // Client proposes a red stroke -> Host commits & applies it to host_tab.doc
+    SessionOp client_stroke{};
+    client_stroke.kind = OperationKind::Stroke;
+    client_stroke.stroke.layer_id = client_tab.doc.layers()[0].id;
+    client_stroke.stroke.color_rgba8 = 0xFF0000FFu; // Red (R=255, G=0, B=0, A=255)
+    client_stroke.stroke.size_px = 14.0f;
+    client_stroke.stroke.hardness = 1.0f;
+    client_stroke.stroke.samples = {{20.0f, 20.0f, 1.0f, 0.0f}, {28.0f, 20.0f, 1.0f, 16.0f}};
+    client.submit_local_op(client_stroke);
+
+    bool host_applied = false;
+    for (int i = 0; i < 100 && !host_applied; ++i) {
+        const auto hr = host.poll(host_tab.doc);
+        client.poll(client_tab.doc);
+        if (hr.document_mutated) host_applied = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(host_applied);
+    host_tab.doc.ensureHostComposite();
+    const uint32_t host_px = host_tab.doc.sampleCompositePixel8(24, 20);
+    CHECK((host_px & 0xFFu) > 220u);        // R high
+    CHECK(((host_px >> 8) & 0xFFu) < 40u);  // G low
+
+    // Host broadcasts a blue stroke -> Client receives OpCommit and applies it to client_tab.doc
+    SessionOp host_stroke{};
+    host_stroke.kind = OperationKind::Stroke;
+    host_stroke.stroke.layer_id = host_tab.doc.layers()[0].id;
+    host_stroke.stroke.color_rgba8 = 0xFFFF0000u; // Blue (R=0, G=0, B=255, A=255)
+    host_stroke.stroke.size_px = 14.0f;
+    host_stroke.stroke.hardness = 1.0f;
+    host_stroke.stroke.samples = {{44.0f, 44.0f, 1.0f, 0.0f}, {50.0f, 44.0f, 1.0f, 16.0f}};
+    host.submit_local_op(host_stroke);
+
+    bool client_applied = false;
+    for (int i = 0; i < 100 && !client_applied; ++i) {
+        host.poll(host_tab.doc);
+        const auto cr = client.poll(client_tab.doc);
+        if (cr.document_mutated) client_applied = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(client_applied);
+    client_tab.doc.ensureHostComposite();
+    const uint32_t cli_px = client_tab.doc.sampleCompositePixel8(47, 44);
+    CHECK((cli_px & 0xFFu) < 40u);          // R low
+    CHECK(((cli_px >> 16) & 0xFFu) > 220u); // B high
+
+    client.stop();
+    host.stop();
 }

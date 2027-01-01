@@ -12,6 +12,7 @@
 #include "dock/dock_workspace.h"
 #include "icons.h"
 #include "prismaui/prismaui.h"
+#include "net/session_manager.h"
 #include "studio_actions.h"
 #include "studio_brushes.h"
 #include "studio_persistence.h"
@@ -30,7 +31,8 @@ enum class StudioModalKind : uint8_t {
     SubToolDetail = 6,
     ExportOptions = 7,
     Preferences = 8,
-    UnsavedChanges = 9
+    UnsavedChanges = 9,
+    Session = 10
 };
 
 // Physical measurement unit used in NewDocument, CanvasSize, and ImageResolution dialogs.
@@ -196,6 +198,14 @@ struct StudioDialogState {
     int pending_close_tab = -1;
     std::string pending_close_title;
     bool quit_after_close_sequence = false;
+
+    // Live multiplayer session dialog
+    int session_tab = 0; // 0 = Host, 1 = Join
+    std::string session_display_name = "Artist";
+    std::string session_port_buf = "7777";
+    std::string session_join_code_buf;
+    bool session_use_cloudflare = true;
+    std::string session_error_msg;
 };
 
 struct StudioAppState {
@@ -208,6 +218,11 @@ struct StudioAppState {
     int active_tab = -1;
     uint64_t next_doc_id = 1;
     bool allow_immediate_quit = false;
+
+    // Authoritative multiplayer session manager (Host P2P / Dedicated Server / Client)
+    prisma::net::SessionManager session_mgr{};
+    prisma::net::SessionOp active_net_stroke{};
+    bool recording_net_stroke = false;
 
     // Layout geometry & recursive dock workspace state
     dock::DockLayoutModel dock_layout{};

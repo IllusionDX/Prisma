@@ -762,6 +762,31 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                         cur->last_stroke_doc = dp;
                         cur->has_last_stroke_point = true;
                         st.painting = true;
+                        if (st.session_mgr.is_active()) {
+                            st.active_net_stroke = prisma::net::SessionOp{};
+                            st.active_net_stroke.kind = prisma::net::OperationKind::Stroke;
+                            auto& sop = st.active_net_stroke.stroke;
+                            const int aidx = cur->doc.activeIndex();
+                            sop.layer_id = (aidx >= 0 && aidx < cur->doc.count()) ? cur->doc.layers()[aidx].id : 0;
+                            sop.color_rgba8 = pack_rgba8(st.primary_color);
+                            sop.erase = is_eraser;
+                            sop.blend_mode = cur->painter.brush.blend;
+                            sop.size_px = cur->painter.brush.size;
+                            sop.hardness = cur->painter.brush.hardness;
+                            sop.opacity = cur->painter.brush.opacity;
+                            sop.flow = cur->painter.brush.flow;
+                            sop.spacing = cur->painter.brush.spacing;
+                            sop.antialias = cur->painter.brush.antialias;
+                            sop.stabilizer = cur->painter.stabilizer;
+                            sop.taper = cur->painter.taper;
+                            const auto& bp_ref = st.current_preset();
+                            sop.pressure_size = bp_ref.pressure_size;
+                            sop.pressure_size_min = bp_ref.pressure_size_min;
+                            sop.pressure_opacity = bp_ref.pressure_opacity;
+                            sop.pressure_opacity_min = bp_ref.pressure_opacity_min;
+                            sop.samples.push_back({dp.x, dp.y, p, 0.0f});
+                            st.recording_net_stroke = true;
+                        }
                         w.capture_mouse(kIdCanvas);
                         ev.handled = true;
                     } else if (ev.action == PointerAction::Move && st.painting) {
@@ -776,7 +801,11 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                                 }
                                 Vec2 dp = clamp_stroke_doc(to_doc(s.position));
                                 float p = resolve_pressure(s.pressure);
-                                cur->painter.move(dp.x, dp.y, p, std::max(0.0f, now_ms - static_cast<float>(n - 1 - i) * 0.5f));
+                                const float sample_t = std::max(0.0f, now_ms - static_cast<float>(n - 1 - i) * 0.5f);
+                                cur->painter.move(dp.x, dp.y, p, sample_t);
+                                if (st.recording_net_stroke) {
+                                    st.active_net_stroke.stroke.samples.push_back({dp.x, dp.y, p, sample_t});
+                                }
                                 cur->last_stroke_doc = dp;
                             }
                         } else {
@@ -786,24 +815,40 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                             Vec2 dp = clamp_stroke_doc(to_doc(ev.sample.position));
                             float p = resolve_pressure(ev.sample.pressure);
                             cur->painter.move(dp.x, dp.y, p, now_ms);
+                            if (st.recording_net_stroke) {
+                                st.active_net_stroke.stroke.samples.push_back({dp.x, dp.y, p, now_ms});
+                            }
                             cur->last_stroke_doc = dp;
+                        }
+                        if (st.session_mgr.is_active()) {
+                            st.session_mgr.send_cursor_update(true, true, cur->last_stroke_doc.x, cur->last_stroke_doc.y,
+                                                              cur->painter.brush.size * 0.5f);
                         }
                         ev.handled = true;
                     } else if ((ev.action == PointerAction::Up || ev.action == PointerAction::Cancel) && st.painting) {
                         cur->painter.flushBatch();
                         cur->painter.end();
                         cur->mark_active_thumb_dirty();
+                        if (st.recording_net_stroke) {
+                            st.session_mgr.submit_local_op(st.active_net_stroke);
+                            st.recording_net_stroke = false;
+                            st.active_net_stroke.stroke.samples.clear();
+                        }
                         st.painting = false;
                         w.release_mouse();
                         ev.handled = true;
                     }
                 };
 
-                cb.on_mouse_move = [&st, to_doc](MouseMoveEvent& ev) {
+                cb.on_mouse_move = [&st, cur, to_doc](MouseMoveEvent& ev) {
                     st.hover_canvas_pos = ev.position;
                     st.hover_doc_pos = to_doc(ev.position);
                     st.cursor_in_canvas = true;
                     st.shift_held = ev.mods.shift;
+                    if (st.session_mgr.is_active() && !st.painting) {
+                        st.session_mgr.send_cursor_update(true, false, st.hover_doc_pos.x, st.hover_doc_pos.y,
+                                                          st.current_preset().size_px * 0.5f);
+                    }
                 };
 
                 cb.on_mouse_wheel = [cur, bounds](MouseWheelEvent& ev) {
@@ -1032,6 +1077,24 @@ ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
                     if (st.resizing_brush) {
                         sc.paint_line({center.x - 4.0f, center.y}, {center.x + 4.0f, center.y}, pal.accent, 1.2f);
                         sc.paint_line({center.x, center.y - 4.0f}, {center.x, center.y + 4.0f}, pal.accent, 1.2f);
+                    }
+                }
+                // Render live remote peer cursors during active multiplayer sessions
+                if (st.session_mgr.is_active()) {
+                    const uint32_t self_pid = st.session_mgr.local_peer_id();
+                    for (const auto& peer : st.session_mgr.peers()) {
+                        if (peer.peer_id == self_pid || !peer.cursor_visible) continue;
+                        const Vec2 local_pt = cur->doc_to_screen_local({peer.cursor_doc_x, peer.cursor_doc_y});
+                        const Vec2 scr{bounds.x + local_pt.x, bounds.y + local_pt.y};
+                        const float r = std::max(4.0f, peer.cursor_radius_px * cur->zoom);
+                        const Color pcol = rgb(peer.accent_rgb);
+                        sc.paint_quad({{scr.x - r, scr.y - r, r * 2.0f, r * 2.0f},
+                                       peer.cursor_painting ? pcol.mul_alpha(0.16f) : Color::transparent(),
+                                       peer.cursor_painting ? pcol.mul_alpha(0.16f) : Color::transparent(),
+                                       GradientDirection::None, pcol, 1.5f, Corners::all(r), false});
+                        sc.paint_quad({{scr.x - 2.5f, scr.y - 2.5f, 5.0f, 5.0f},
+                                       pcol, pcol, GradientDirection::None,
+                                       Color::transparent(), 0.0f, Corners::all(2.5f), false});
                     }
                 }
                 sc.pop_clip();

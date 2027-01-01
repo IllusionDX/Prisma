@@ -34,6 +34,9 @@ void build_filter_dialog(prismaui::Div& card, StudioAppState& st, DocumentTab* c
 void build_brush_detail_dialog(prismaui::Div& card, StudioAppState& st,
                                const widgets::StudioPalette& pal, prismaui::Window& win,
                                const std::function<void()>& dismiss);
+void build_session_dialog(prismaui::Div& card, StudioAppState& st, DocumentTab* cur,
+                          const widgets::StudioPalette& pal, prismaui::Window& win,
+                          const std::function<void()>& dismiss);
 
 // Top-level modal dispatcher (returns nullptr when no modal is open)
 prismaui::ElementPtr build_active_modal(StudioAppState& st, DocumentTab* cur,

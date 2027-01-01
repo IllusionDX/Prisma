@@ -822,6 +822,29 @@ int run_prisma_desktop(PreferredBackend backend) {
             });
             register_studio_actions(st, win);
 
+            // Poll active multiplayer session at ~60 Hz (no-op when offline)
+            win.set_interval(16, [&st](Window& w) {
+                if (!st.session_mgr.is_active()) return;
+                DocumentTab* tab = st.current_tab();
+                if (!tab) return;
+                const auto res = st.session_mgr.poll(tab->doc);
+                if (res.document_replaced) {
+                    tab->doc.markAllDirty();
+                    tab->needs_full_upload = true;
+                    tab->mark_all_thumbs_dirty();
+                } else if (res.document_mutated) {
+                    tab->mark_active_thumb_dirty();
+                }
+                if (!res.status_notice.empty()) {
+                    st.status_message = res.status_notice;
+                }
+                if (res.document_replaced || res.document_mutated || res.peers_changed ||
+                    res.cursors_changed || res.disconnected ||
+                    st.dialogs.active == StudioModalKind::Session) {
+                    w.notify();
+                }
+            });
+
             // Warm up VulkanCompute device & compute pipelines off the UI thread shortly after
             // the first frame paints so startup stays instant and the very first stroke has zero hitch.
             const prisma::RasterBackendKind rk = st.configured_raster_backend();
@@ -1135,6 +1158,7 @@ int run_prisma_desktop(PreferredBackend backend) {
     });
 
     // Persist workspace settings, dock tree & brushes after the OS window has already hidden and exited.
+    st.session_mgr.stop();
     if (prewarm_thread.joinable()) {
         prewarm_thread.join();
     }

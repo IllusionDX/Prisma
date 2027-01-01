@@ -620,6 +620,28 @@ add_test(NAME clip_test COMMAND clip_test)
 add_test(NAME image_test COMMAND image_test)
 add_test(NAME sut_test COMMAND sut_test)
 
+# ---- Authoritative Multiplayer / Network Session Engine (prisma_net) ----
+add_library(prisma_net STATIC
+    net/network_protocol.h
+    net/network_protocol.cpp
+    net/transport.h
+    net/websocket_transport.cpp
+    net/tunnel_provider.h
+    net/tunnel_provider.cpp
+    net/session_manager.h
+    net/session_manager.cpp
+)
+target_include_directories(prisma_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(prisma_net PUBLIC prisma_engine)
+if (WIN32)
+    target_link_libraries(prisma_net PUBLIC ws2_32 winhttp)
+endif()
+if (MSVC)
+    target_compile_options(prisma_net PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(prisma_net PRIVATE -Wall -Wextra)
+endif()
+
 # ---- Native PrismaUI Desktop Application ----
 if (PRISMA_DESKTOP_APP AND TARGET prismaui)
     add_subdirectory(desktop)

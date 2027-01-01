@@ -101,6 +101,7 @@ ElementPtr build_active_modal(StudioAppState& st, DocumentTab* cur,
     if (dlg.active == StudioModalKind::SubToolDetail) { modal_w = 740.0f; approx_h = 560.0f; }
     else if (dlg.active == StudioModalKind::Preferences) { modal_w = 680.0f; approx_h = 520.0f; }
     else if (dlg.active == StudioModalKind::ExportOptions) { modal_w = 440.0f; approx_h = 380.0f; }
+    else if (dlg.active == StudioModalKind::Session) { modal_w = 440.0f; approx_h = 380.0f; }
 
     const bool is_draggable_floating =
         (dlg.active == StudioModalKind::SubToolDetail ||
@@ -134,6 +135,9 @@ ElementPtr build_active_modal(StudioAppState& st, DocumentTab* cur,
         break;
     case StudioModalKind::SubToolDetail:
         build_brush_detail_dialog(card, st, pal, win, dismiss);
+        break;
+    case StudioModalKind::Session:
+        build_session_dialog(card, st, cur, pal, win, dismiss);
         break;
     case StudioModalKind::None:
         return nullptr;

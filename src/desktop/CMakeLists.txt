@@ -27,6 +27,7 @@ set(PRISMA_DESKTOP_UI_SOURCES
     dialogs/document_dialogs.cpp
     dialogs/filter_dialogs.cpp
     dialogs/brush_detail_dialog.cpp
+    dialogs/session_dialog.cpp
 )
 
 if (WIN32)
@@ -48,6 +49,7 @@ target_compile_definitions(Prisma PRIVATE
 target_link_libraries(Prisma PRIVATE
     prismaui
     prisma_engine
+    prisma_net
     prisma_json
 )
 
@@ -87,6 +89,7 @@ target_compile_definitions(desktop_test PRIVATE
 target_link_libraries(desktop_test PRIVATE
     prismaui
     prisma_engine
+    prisma_net
     prisma_json
     Catch2::Catch2WithMain
 )

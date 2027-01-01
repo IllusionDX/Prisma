@@ -93,6 +93,27 @@ ElementPtr build_titlebar_panel(StudioAppState& st, DocumentTab* cur,
                                 : text("R").size(11).color(pal.text_muted).into_any();
                         }())
                 )
+                .child([&]() {
+                    const bool live = st.session_mgr.is_active();
+                    const std::string lbl = live
+                        ? ("Live (" + std::to_string(std::max<size_t>(1, st.session_mgr.peers().size())) + ")")
+                        : "Session";
+                    auto btn = div().id("tb-session-btn").h(21).px(7.0f).rounded(2.0f)
+                        .flex().flex_row().items_center().gap(4.0f).cursor_pointer()
+                        .bg(live ? pal.bg_selected : pal.bg_control)
+                        .border_1(live ? rgb(0x30A46C) : pal.border_hairline)
+                        .hover_bg(live ? pal.bg_selected : pal.bg_hover)
+                        .on_click([&st](ClickEvent&, Window& w) {
+                            st.dialogs.session_error_msg.clear();
+                            st.dialogs.active = StudioModalKind::Session;
+                            w.notify();
+                        });
+                    if (live) {
+                        btn.child(div().size(6).rounded(3.0f).bg(rgb(0x30A46C)));
+                    }
+                    btn.child(text(lbl).size(10.5f).color(live ? pal.text : pal.text_muted));
+                    return btn;
+                }())
                 .child(
                     div().px(7.0f).h(21).rounded(2.0f).bg(pal.bg_recessed).border_1(pal.border_hairline)
                         .flex().flex_row().items_center().justify_center()
