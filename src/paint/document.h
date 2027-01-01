@@ -160,6 +160,13 @@ public:
     // (1 = sharp, 0 = the blur alone). Returns 0 if the region is transparent.
     uint32_t sampleActiveLayerMix(float x, float y, float radius, float hardness,
                                   int blurRadius, float extension) const;
+    // The active layer's pixel at (x, y) as straight colour and alpha; false when there is
+    // nothing to read there (no layer, a folder, or a tile that was never written).
+    bool activeLayerPixel(int x, int y, float &r, float &g, float &b, float &a) const;
+    // Commits coverage whose colour is per pixel: every pixel takes the colour the plane
+    // holds for it (`colours`, straight RGB) instead of one colour for the whole mask.
+    void commitLiveColour(int layer, const StrokeMask& mask, const TileGrid<4, float>& colours,
+                          float alphaScale, const float* inks, BlendMode blend) override;
 
     // Reference layer flag (for Anti-overflow "Do not cross lines of reference layer").
     bool layerReference(int index) const;

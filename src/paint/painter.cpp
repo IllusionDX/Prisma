@@ -185,6 +185,10 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
                    ? false
                    : ((brush.accumulation == StrokeAccumulation::BuildUp && !opaqueNormalInk) ||
                       needsLivePerDab);
+    // A wet stroke carries its colour pixel by pixel in the mix plane; a stroke without
+    // mixing keeps one colour.
+    mixPlaneActive_ = buildUp_ && brush.colorMixing && !erase_;
+    if (mixPlaneActive_) mixPlane_.resize(target.width(), target.height());
 
     BrushRasterBackend *backend = ensureRasterBackend();
     if (backend && !buildUp_)
@@ -715,7 +719,7 @@ inline void blendColors(float r1, float g1, float b1, float r2, float g2, float 
 
 } // namespace
 
-uint32_t Painter::mixWetColor(float x, float y, float radius, uint32_t fgColor, float &flowOut) {
+float Painter::wetPickup(float x, float y, float radius, float flow) {
     Document *doc = target_ ? target_->document() : nullptr;
     const float stretch = std::clamp(brush.colorStretch, 0.0f, 1.0f);
     // Running color picks the colour up softly: the footprint is box-blurred by the brush's
@@ -737,6 +741,10 @@ uint32_t Painter::mixWetColor(float x, float y, float radius, uint32_t fgColor, 
     const float sr = float(sampled & 0xFFu) / 255.0f;
     const float sg = float((sampled >> 8) & 0xFFu) / 255.0f;
     const float sb = float((sampled >> 16) & 0xFFu) / 255.0f;
+    wetSampleR_ = sr;
+    wetSampleG_ = sg;
+    wetSampleB_ = sb;
+    wetSampleA_ = sa;
 
     // The pickup follows the sample through a first-order filter whose constant is 50 ms:
     // a slow hand drags the colour, a fast one leaves it behind.
@@ -758,50 +766,137 @@ uint32_t Painter::mixWetColor(float x, float y, float radius, uint32_t fgColor, 
         if (pickupA_ < 0.01f) pickupValid_ = false;
     }
 
-    const float fgR = float(fgColor & 0xFFu) / 255.0f;
-    const float fgG = float((fgColor >> 8) & 0xFFu) / 255.0f;
-    const float fgB = float((fgColor >> 16) & 0xFFu) / 255.0f;
-    // The amount and the density of paint are parameters a sensor can shape too - a light
-    // touch blending less - so the curve scales what the brush carries.
-    const float amountFactor = dynamics.empty(DynParam::AmountOfPaint)
-                                   ? 1.0f
-                                   : dynamics.factor(DynParam::AmountOfPaint, lastReadings_);
+    // The density answers to the same sensors as the rest of the brush.
     const float densityFactor = dynamics.empty(DynParam::DensityOfPaint)
                                     ? 1.0f
                                     : dynamics.factor(DynParam::DensityOfPaint, lastReadings_);
     const float density = std::clamp(brush.densityOfPaint * densityFactor, 0.02f, 1.0f);
-
+    flow *= density;
     if (brush.colorMixingMode == 2) {
-        // Smear: pure canvas pickup with zero foreground ink.
-        if (!pickupValid_) {
-            flowOut = 0.0f;
-            return fgColor;
-        }
-        flowOut *= density * std::clamp(pickupA_, 0.1f, 1.0f);
-        const uint32_t rb = static_cast<uint32_t>(std::clamp(std::lround(pickupR_ * 255.0f), 0l, 255l));
-        const uint32_t gb = static_cast<uint32_t>(std::clamp(std::lround(pickupG_ * 255.0f), 0l, 255l));
-        const uint32_t bb = static_cast<uint32_t>(std::clamp(std::lround(pickupB_ * 255.0f), 0l, 255l));
-        return (fgColor & 0xFF000000u) | rb | (gb << 8) | (bb << 16);
+        // Smear carries no ink of its own: what it deposits is the pickup.
+        if (!pickupValid_) return 0.0f;
+        flow *= std::clamp(pickupA_, 0.1f, 1.0f);
     }
+    return flow;
+}
 
+// The mix plane's leaf for one dab. Every pixel the dab covers moves the colour the brush
+// carries there and the coverage that holds it the way the brush's mode does: Blend meets the
+// ink by the coverage weight (half at a full footprint), Running color by the colour this dab
+// picked through the amount of paint, and Smear moves towards the pickup. The plane is what
+// the dab then commits, pixel by pixel.
+void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
+    if (!mixPlaneActive_ || !dabMask_.valid() || rect.empty()) return;
+    Document *doc = target_ ? target_->document() : nullptr;
+    if (!doc) return;
+
+    const float inkR = float(inkColor & 0xFFu) / 255.0f;
+    const float inkG = float((inkColor >> 8) & 0xFFu) / 255.0f;
+    const float inkB = float((inkColor >> 16) & 0xFFu) / 255.0f;
+    const float amountFactor = dynamics.empty(DynParam::AmountOfPaint)
+                                   ? 1.0f
+                                   : dynamics.factor(DynParam::AmountOfPaint, lastReadings_);
     const float amount = std::clamp(brush.amountOfPaint * amountFactor, 0.0f, 1.0f);
-    flowOut *= density;
+    const float densityFactor = dynamics.empty(DynParam::DensityOfPaint)
+                                    ? 1.0f
+                                    : dynamics.factor(DynParam::DensityOfPaint, lastReadings_);
+    const float density = std::clamp(brush.densityOfPaint * densityFactor, 0.02f, 1.0f);
+    const int mode = brush.colorMixingMode;
 
-    if (!pickupValid_) return fgColor;
-    float outR, outG, outB;
-    // Running color mixes the picked colour into the ink by the amount of paint. Blend has no
-    // paint share of its own: the carried colour meets the ink by the coverage weight the
-    // span uses - half at a full footprint, the ink alone where there is no coverage.
-    const float cover = std::clamp(pickupA_, 0.0f, 1.0f);
-    const float canvasWeight = brush.colorMixingMode == 0
-                                   ? cover / (1.0f + cover)
-                                   : (1.0f - amount) * cover;
-    blendColors(fgR, fgG, fgB, pickupR_, pickupG_, pickupB_, canvasWeight, brush.perceptualMixing,
-                brush.lmsLinearity, outR, outG, outB);
-    const uint32_t rb = static_cast<uint32_t>(std::clamp(std::lround(outR * 255.0f), 0l, 255l));
-    const uint32_t gb = static_cast<uint32_t>(std::clamp(std::lround(outG * 255.0f), 0l, 255l));
-    const uint32_t bb = static_cast<uint32_t>(std::clamp(std::lround(outB * 255.0f), 0l, 255l));
-    return (fgColor & 0xFF000000u) | rb | (gb << 8) | (bb << 16);
+    // Running color's incoming colour: the picked sample through the amount of paint.
+    float mixR = inkR, mixG = inkG, mixB = inkB;
+    if (mode == 1)
+        blendColors(wetSampleR_, wetSampleG_, wetSampleB_, inkR, inkG, inkB, amount,
+                    brush.perceptualMixing, brush.lmsLinearity, mixR, mixG, mixB);
+    // Smear's carried colour follows the pickup.
+    const float tripleR = pickupValid_ ? pickupR_ : inkR;
+    const float tripleG = pickupValid_ ? pickupG_ : inkG;
+    const float tripleB = pickupValid_ ? pickupB_ : inkB;
+    // Running color's coverage target: the sample's own coverage through the density.
+    const float target = wetSampleA_ + (1.0f - wetSampleA_) * density;
+
+    const TileGrid<1> &dabTiles = dabMask_.tiles();
+    for (int ty = tileOf(rect.y0); ty <= tileOf(rect.y1 - 1); ++ty) {
+        for (int tx = tileOf(rect.x0); tx <= tileOf(rect.x1 - 1); ++tx) {
+            const TileGrid<1>::Tile *dab = dabTiles.tile(tx, ty);
+            if (!dab) continue;
+            TileGrid<4, float>::Tile *plane = mixPlane_.tile(tx, ty);
+            if (!plane) {
+                // First dab to reach this tile: the plane starts as the canvas holds it.
+                TileGrid<4, float>::Tile &fresh = mixPlane_.ensureTile(tx, ty);
+                for (int py = 0; py < kTileSize; ++py) {
+                    for (int px = 0; px < kTileSize; ++px) {
+                        const int gx = tx * kTileSize + px, gy = ty * kTileSize + py;
+                        float cr = 0.0f, cg = 0.0f, cb = 0.0f, ca = 0.0f;
+                        doc->activeLayerPixel(gx, gy, cr, cg, cb, ca);
+                        float *d = fresh.data() + TileGrid<4, float>::tileOffset(gx, gy);
+                        d[0] = cr;
+                        d[1] = cg;
+                        d[2] = cb;
+                        d[3] = ca;
+                    }
+                }
+                plane = &fresh;
+            }
+            const int row0 = std::max(rect.y0, ty * kTileSize);
+            const int row1 = std::min(rect.y1, (ty + 1) * kTileSize);
+            const int col0 = std::max(rect.x0, tx * kTileSize);
+            const int col1 = std::min(rect.x1, (tx + 1) * kTileSize);
+            for (int y = row0; y < row1; ++y) {
+                const size_t maskRow = size_t(y - ty * kTileSize) * kTileSize;
+                for (int x = col0; x < col1; ++x) {
+                    const uint8_t cb8 = (*dab)[maskRow + static_cast<size_t>(x - tx * kTileSize)];
+                    if (cb8 == 0) continue;
+                    const float cov = float(cb8) / 255.0f;
+                    float *p = plane->data() + TileGrid<4, float>::tileOffset(x, y);
+                    float &ar = p[0], &ag = p[1], &ab = p[2], &cell = p[3];
+                    if (mode == 0) {
+                        // Blend: the carried colour meets the ink by the coverage weight.
+                        const float w = cell > 0.0f ? cell / (cov + cell) : 0.0f;
+                        if (cell > 0.0f) {
+                            ar = inkR + (ar - inkR) * w;
+                            ag = inkG + (ag - inkG) * w;
+                            ab = inkB + (ab - inkB) * w;
+                        } else {
+                            ar = inkR;
+                            ag = inkG;
+                            ab = inkB;
+                        }
+                        cell = cell + (1.0f - cell) * cov;
+                    } else if (mode == 1) {
+                        // Running color: the carried colour moves towards the picked colour and
+                        // the coverage towards the sample's own coverage through the density.
+                        const float w = cell > 0.0f ? cell / (cov + cell) : 0.0f;
+                        if (cell > 0.0f) {
+                            ar = mixR + (ar - mixR) * w;
+                            ag = mixG + (ag - mixG) * w;
+                            ab = mixB + (ab - mixB) * w;
+                        } else {
+                            ar = mixR;
+                            ag = mixG;
+                            ab = mixB;
+                        }
+                        cell = cell + (target - cell) * cov;
+                    } else {
+                        // Smear: the coverage climbs towards the ceiling and the carried colour
+                        // moves towards the pickup by the share the coverage gave it.
+                        const float u = std::min(1.0f, cov);
+                        if (cell <= 0.0f || u >= 1.0f) {
+                            cell = u;
+                            ar = tripleR; ag = tripleG; ab = tripleB;
+                        } else {
+                            const float nv = cell < 1.0f ? cell + (1.0f - cell) * cov : cell;
+                            cell = nv;
+                            const float w = nv > 0.0f ? u / nv : 1.0f;
+                            ar = ar + (tripleR - ar) * w;
+                            ag = ag + (tripleG - ag) * w;
+                            ab = ab + (tripleB - ab) * w;
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 void Painter::stampDualAt(float x, float y, float pressure) {
@@ -878,7 +973,7 @@ void Painter::stampShape(const Dab &dab) {
     uint32_t dabColor = color_;
     if (buildUp_ && !erase_) {
         if (brush.colorMixing) {
-            dabColor = mixWetColor(effective.x, effective.y, effective.radius, dabColor, effective.flow);
+            effective.flow = wetPickup(effective.x, effective.y, effective.radius, effective.flow);
             if (effective.flow <= 0.001f) return;
         }
         if (brush.colorJitterPerDab) {
@@ -896,10 +991,16 @@ void Painter::stampShape(const Dab &dab) {
         effective.flow = 1.0f;
         const IntRect r = engine_->dab(effective);
         if (r.empty()) return;
+        if (mixPlaneActive_) wetMixPlane(r, dabColor);
         if (accumulateDeposit(r, deposit)) {
             target_->markDirty(r.x0, r.y0, r.x1, r.y1);
-            target_->commitLive(target_->activeIndex(), dabMask_, dabColor, erase_,
-                                hasInks_ ? inks_ : nullptr, brush.blend);
+            if (mixPlaneActive_)
+                target_->commitLiveColour(target_->activeIndex(), dabMask_, mixPlane_,
+                                          float((dabColor >> 24) & 0xFFu) / 255.0f,
+                                          hasInks_ ? inks_ : nullptr, brush.blend);
+            else
+                target_->commitLive(target_->activeIndex(), dabMask_, dabColor, erase_,
+                                    hasInks_ ? inks_ : nullptr, brush.blend);
         }
         dabMask_.clearRect(r);
         return;

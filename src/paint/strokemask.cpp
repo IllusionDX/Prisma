@@ -432,6 +432,52 @@ void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage, uint32_t 
     }
 }
 
+template <int BPP, typename T>
+void applyCoverageColour(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage,
+                         const TileGrid<4, float>& colours, float alphaScale, BlendMode blend) {
+    if (!coverage.valid() || !dst.valid() || !colours.valid()) return;
+    const IntRect coverageExtent = coverage.extent();
+
+    for (const auto& [key, tile] : coverage.tiles()) {
+        const int tx = keyTileX(key), ty = keyTileY(key);
+        const TileGrid<4, float>::Tile* colourTile = colours.tile(tx, ty);
+        if (!colourTile) continue;
+        IntRect run{tx * kTileSize, ty * kTileSize, (tx + 1) * kTileSize, (ty + 1) * kTileSize};
+        run.x0 = std::max(run.x0, coverageExtent.x0);
+        run.y0 = std::max(run.y0, coverageExtent.y0);
+        run.x1 = std::min(run.x1, coverageExtent.x1);
+        run.y1 = std::min(run.y1, coverageExtent.y1);
+        if (run.empty()) continue;
+        dst.include(run);
+
+        T* dstTile = nullptr;
+        for (int py = run.y0 - ty * kTileSize; py < run.y1 - ty * kTileSize; ++py) {
+            const int y = ty * kTileSize + py;
+            const size_t maskRow = size_t(py) * kTileSize;
+            for (int pxi = run.x0 - tx * kTileSize; pxi < run.x1 - tx * kTileSize; ++pxi) {
+                const int x = tx * kTileSize + pxi;
+                const float cov = tile[maskRow + pxi] / 255.0f;
+                if (cov <= 0.0f) continue;
+                const float* c = colourTile->data() + TileGrid<4, float>::tileOffset(x, y);
+                T ink[BPP - 1];
+                if constexpr (BPP == 4) {
+                    ink[0] = ChannelOps<T>::fromFloat(std::clamp(c[0], 0.0f, 1.0f));
+                    ink[1] = ChannelOps<T>::fromFloat(std::clamp(c[1], 0.0f, 1.0f));
+                    ink[2] = ChannelOps<T>::fromFloat(std::clamp(c[2], 0.0f, 1.0f));
+                } else {
+                    float cmyk[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                    rgbToCmyk(c, cmyk);
+                    for (int i = 0; i < 4; ++i)
+                        ink[i] = ChannelOps<T>::fromFloat(std::clamp(cmyk[i], 0.0f, 1.0f));
+                }
+                if (!dstTile) dstTile = dst.ensureTile(tx, ty).data();
+                T* p = dstTile + TileGrid<BPP, T>::tileOffset(x, y);
+                blendSample<BPP>(p, ink, cov * alphaScale, blend);
+            }
+        }
+    }
+}
+
 // The formats the tools can already write; a deeper one is instantiated here the day
 // the storage takes it.
 template void applyCoverage<4, uint8_t>(TileGrid<4, uint8_t>&, const TileGrid<1>&,
@@ -450,5 +496,22 @@ template void applyCoverage<5, Half>(TileGrid<5, Half>&, const TileGrid<1>&,
                                      uint32_t, bool, const float*, BlendMode);
 template void applyCoverage<5, float>(TileGrid<5, float>&, const TileGrid<1>&,
                                      uint32_t, bool, const float*, BlendMode);
+
+template void applyCoverageColour<4, uint8_t>(TileGrid<4, uint8_t>&, const TileGrid<1>&,
+                                               const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<4, uint16_t>(TileGrid<4, uint16_t>&, const TileGrid<1>&,
+                                                const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<4, Half>(TileGrid<4, Half>&, const TileGrid<1>&,
+                                            const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<4, float>(TileGrid<4, float>&, const TileGrid<1>&,
+                                             const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<5, uint8_t>(TileGrid<5, uint8_t>&, const TileGrid<1>&,
+                                               const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<5, uint16_t>(TileGrid<5, uint16_t>&, const TileGrid<1>&,
+                                                const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<5, Half>(TileGrid<5, Half>&, const TileGrid<1>&,
+                                            const TileGrid<4, float>&, float, BlendMode);
+template void applyCoverageColour<5, float>(TileGrid<5, float>&, const TileGrid<1>&,
+                                             const TileGrid<4, float>&, float, BlendMode);
 
 } // namespace prisma

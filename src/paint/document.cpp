@@ -3022,6 +3022,104 @@ uint32_t Document::sampleActiveLayerMix(float x, float y, float radius, float ha
            (static_cast<uint32_t>(std::lround(avgA * 255.0f)) << 24);
 }
 
+bool Document::activeLayerPixel(int x, int y, float &r, float &g, float &b, float &a) const {
+    if (active_ < 0 || active_ >= static_cast<int>(layers_.size())) return false;
+    const Layer &layer = layers_[static_cast<size_t>(active_)];
+    if (layer.isFolder()) return false;
+    bool ok = false;
+    std::visit(
+        [&](const auto &grid) {
+            using Grid = std::decay_t<decltype(grid)>;
+            using T = typename Grid::Channel;
+            const T *p = grid.at(x, y);
+            if (!p) return;
+            if constexpr (Grid::kChannels == 4) {
+                a = ChannelOps<T>::toFloat(p[3]);
+                r = ChannelOps<T>::toFloat(p[0]);
+                g = ChannelOps<T>::toFloat(p[1]);
+                b = ChannelOps<T>::toFloat(p[2]);
+            } else {
+                a = ChannelOps<T>::toFloat(p[4]);
+                const float c = ChannelOps<T>::toFloat(p[0]);
+                const float m = ChannelOps<T>::toFloat(p[1]);
+                const float yv = ChannelOps<T>::toFloat(p[2]);
+                const float k = ChannelOps<T>::toFloat(p[3]);
+                r = (1.0f - c) * (1.0f - k);
+                g = (1.0f - m) * (1.0f - k);
+                b = (1.0f - yv) * (1.0f - k);
+            }
+            ok = true;
+        },
+        layer.pixels.data());
+    return ok;
+}
+
+void Document::commitLiveColour(int layerIndex, const StrokeMask& mask,
+                                const TileGrid<4, float>& colours, float alphaScale,
+                                const float* inks, BlendMode blend) {
+    (void)inks;
+    if (layerIndex < 0 || layerIndex >= count()) return;
+    if (isLayerEffectivelyLocked(layerIndex)) return;
+    syncGpuLayerToHost(layerIndex);
+    Layer& target = layers_[layerIndex];
+    if (target.kind == LayerKind::Correction) return;
+    if (target.hasMask && target.editingMask) return;
+
+    const TileGrid<1>* effectiveCoverage = &mask.tiles();
+    TileGrid<1> clippedCoverage;
+    if (hasSelection_) {
+        clippedCoverage.resize(width_, height_);
+        for (const auto& entry : mask.tiles().tiles()) {
+            const int tx = keyTileX(entry.first);
+            const int ty = keyTileY(entry.first);
+            const auto* selTile = selectionMask_.tile(tx, ty);
+            if (!selTile) continue;
+            const uint8_t* src = entry.second.data();
+            const uint8_t* sel = selTile->data();
+            bool any = false;
+            auto& dstTile = clippedCoverage.ensureTile(tx, ty);
+            uint8_t* dst = dstTile.data();
+            for (int i = 0; i < kTileSize * kTileSize; ++i) {
+                dst[i] = static_cast<uint8_t>((uint32_t(src[i]) * sel[i] + 127u) / 255u);
+                if (dst[i] != 0u) any = true;
+            }
+            if (!any) clippedCoverage.dropTile(tx, ty);
+        }
+        if (clippedCoverage.tiles().empty()) return;
+        effectiveCoverage = &clippedCoverage;
+    }
+
+    const bool live = surfaceOpen_ && surfaceLayer_ == layerIndex;
+    TileEdit local;
+    local.layer = layerIndex;
+    TileEdit& edit = live ? surfaceEdit_ : local;
+    edit.layer = layerIndex;
+
+    std::vector<uint64_t> dirty;
+    dirty.reserve(effectiveCoverage->tiles().size());
+    for (const auto& entry : effectiveCoverage->tiles()) {
+        dirty.push_back(entry.first);
+        if (live && !surfaceCaptured_.insert(entry.first).second) continue;
+        edit.tiles.push_back(captureTile(target.pixels, entry.first));
+    }
+
+    std::visit(
+        [&](auto& grid) {
+            using Grid = std::decay_t<decltype(grid)>;
+            applyCoverageColour<Grid::kChannels, typename Grid::Channel>(
+                grid, *effectiveCoverage, colours, alphaScale, blend);
+        },
+        target.pixels.data());
+    noteLayerTilesMutated(target.id, dirty);
+
+    for (uint64_t key : dirty) {
+        const int tx = keyTileX(key), ty = keyTileY(key);
+        markDirty(tx * kTileSize, ty * kTileSize, std::min((tx + 1) * kTileSize, width_),
+                  std::min((ty + 1) * kTileSize, height_));
+    }
+    if (!live) pushStep(std::move(local));
+}
+
 bool Document::layerReference(int index) const {
     if (index < 0 || index >= static_cast<int>(layers_.size())) return false;
     return layers_[static_cast<size_t>(index)].reference;

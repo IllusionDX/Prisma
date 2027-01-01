@@ -3,6 +3,8 @@
 
 #include "paint/strokemask.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace prisma {
@@ -73,6 +75,35 @@ public:
                            const float* inks, BlendMode blend) {
         (void)blend;
         commit(layer, mask, color, erase, inks);
+    }
+    // The same, with a colour per pixel: `colours` holds straight RGB in its three channels,
+    // laid out like the mask. A target that carries only flat colours commits the
+    // coverage-weighted average of the plane instead.
+    virtual void commitLiveColour(int layer, const StrokeMask& mask,
+                                  const TileGrid<4, float>& colours, float alphaScale,
+                                  const float* inks, BlendMode blend) {
+        float sumW = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
+        for (const auto& entry : mask.tiles().tiles()) {
+            const int tx = keyTileX(entry.first), ty = keyTileY(entry.first);
+            const TileGrid<4, float>::Tile* tile = colours.tile(tx, ty);
+            if (!tile) continue;
+            for (size_t i = 0; i < kTileSize * kTileSize; ++i) {
+                const float w = entry.second[i] / 255.0f;
+                if (w <= 0.0f) continue;
+                const float* c = tile->data() + i * 4;
+                sumW += w;
+                r += c[0] * w;
+                g += c[1] * w;
+                b += c[2] * w;
+            }
+        }
+        if (sumW <= 0.0f) return;
+        const auto byte = [](float v) {
+            return uint32_t(std::clamp(std::lround(v * 255.0f), 0l, 255l));
+        };
+        const uint32_t packed = byte(r / sumW) | (byte(g / sumW) << 8) | (byte(b / sumW) << 16) |
+                                (byte(alphaScale) << 24);
+        commitLive(layer, mask, packed, false, inks, blend);
     }
     // That stroke is committed or gone, so it is no longer shown in progress.
     virtual void dropPreview(const StrokeMask* mask) = 0;

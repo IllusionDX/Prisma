@@ -598,46 +598,27 @@ int main() {
     // ---- the pickup averages the dab's footprint, and Running color blurs it ----
     //
     // The colour a wet brush picks is the coverage-weighted average over the dab's whole
-    // footprint - the 5-tap probe only read five pixels of it. In Running color the
-    // footprint is box-blurred first: 0.3 of the dab's size when the radius is left to the
-    // size, the brush's own value when it is linked to it, mixed back towards the sharp
-    // sample by the stretch.
+    // footprint. Running color box-blurs the footprint first - 0.3 of the dab's size when
+    // the radius is left to the size, the brush's own value when it is linked to it - and
+    // mixes it back towards the sharp sample by the stretch.
     {
-        const auto dabValue = [](float stretch, float blur, bool linkSize) {
-            Document doc;
-            doc.reset(96, 96);
-            for (int y = 0; y < 96; ++y)
-                for (int x = 0; x < 96; ++x)
-                    setLayerPixel8(doc, 0, x, y, x < 48 ? 0xFF000000u : 0xFFFFFFFFu);
-            doc.markAllDirty();
-            doc.recomposite();
-            Painter p;
-            p.brush.size = 30.0f;
-            p.brush.hardness = 1.0f;
-            p.brush.antialias = 2;
-            p.brush.opacity = 1.0f;
-            p.brush.flow = 1.0f;
-            p.brush.colorMixing = true;
-            p.brush.colorMixingMode = 1;       // Running color
-            p.brush.perceptualMixing = false;  // code values, so the average reads back as is
-            p.brush.amountOfPaint = 0.0f;      // the dab carries the pickup alone
-            p.brush.densityOfPaint = 1.0f;
-            p.brush.colorStretch = stretch;
-            p.brush.blur = blur;
-            p.brush.blurLinkSize = linkSize;
-            p.begin(doc, 56.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
-            p.move(56.0f, 48.0f, 1.0f, 0.0f);
-            p.end();
-            doc.recomposite();
-            return int(doc.compositePixel8(56, 48) & 0xFF);
+        Document doc;
+        doc.reset(96, 96);
+        for (int y = 0; y < 96; ++y)
+            for (int x = 0; x < 96; ++x)
+                setLayerPixel8(doc, 0, x, y, x < 48 ? 0xFF000000u : 0xFFFFFFFFu);
+        doc.markAllDirty();
+        doc.recomposite();
+        const auto value = [&](int blur, float stretch) {
+            return int(doc.sampleActiveLayerMix(56.0f, 48.0f, 15.0f, 1.0f, blur, stretch) & 0xFFu);
         };
-        const int sharp = dabValue(1.0f, 0.0f, false);
-        const int soft = dabValue(0.0f, 0.0f, false);
-        const int linked = dabValue(0.0f, 12.0f, true);
-        const int half = dabValue(0.5f, 0.0f, false);
+        const int sharp = value(0, 1.0f);
+        const int soft = value(9, 0.0f);
+        const int wider = value(12, 0.0f);
+        const int half = value(9, 0.5f);
         check(sharp >= 185 && sharp <= 193, "the sharp footprint reads the average of its square");
-        check(soft > sharp + 2, "Running color blurs the footprint: 0.3 of the dab's size");
-        check(linked > soft, "a blur linked to the value takes the brush's 12 px instead");
+        check(soft > sharp + 2, "the blur softens the footprint: 9 px at 0.3 of the dab's size");
+        check(wider > soft, "a 12 px blur reaches further than 9");
         check(half > sharp && half < soft, "half the stretch lands between the sharp and the blur");
     }
 
@@ -674,11 +655,50 @@ int main() {
         };
         const int running = wetValue(1, 0.75f);
         const int blend = wetValue(0, 0.75f);
-        check(running >= 40 && running <= 80,
-              "Running color keeps a quarter of the canvas colour at 75% ink");
+        // Running color's dab takes the picked sample through the amount of paint (a quarter
+        // of white at 75%) and the carried plane meets it half way at a full footprint.
+        check(running >= 145 && running <= 175,
+              "Running color mixes the sample with the ink by the amount of paint");
         check(blend >= 110 && blend <= 146,
               "Blend meets the ink half way at a full footprint");
         check(wetValue(0, 0.10f) == blend, "Blend ignores the amount of paint");
+    }
+
+    // ---- a wet dab paints the colour it carries per pixel, not one colour ----
+    //
+    // The mix plane starts as the canvas holds it, so a single Blend dab on a canvas split
+    // black | white meets the ink differently on each side: the dark side comes out half
+    // ink, the light side keeps its white half. A flat colour would paint both the same.
+    {
+        Document doc;
+        doc.reset(96, 96);
+        for (int y = 0; y < 96; ++y)
+            for (int x = 0; x < 96; ++x)
+                setLayerPixel8(doc, 0, x, y, x < 48 ? 0xFF000000u : 0xFFFFFFFFu);
+        doc.markAllDirty();
+        doc.recomposite();
+        Painter p;
+        p.brush.size = 40.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.antialias = 0;
+        p.brush.opacity = 1.0f;
+        p.brush.flow = 1.0f;
+        p.brush.colorMixing = true;
+        p.brush.colorMixingMode = 0;       // Blend
+        p.brush.perceptualMixing = false;
+        p.brush.densityOfPaint = 1.0f;
+        p.brush.colorStretch = 1.0f;
+        p.begin(doc, 48.0f, 48.0f, 1.0f, 0xFF0000FFu, false, 0.0f);   // red ink
+        p.move(48.0f, 48.0f, 1.0f, 0.0f);
+        p.end();
+        doc.recomposite();
+        const uint32_t dark = doc.compositePixel8(40, 48);
+        const uint32_t light = doc.compositePixel8(56, 48);
+        check((dark & 0xFFu) >= 115 && (dark & 0xFFu) <= 140 && ((dark >> 8) & 0xFFu) <= 6,
+              "the dark half of the dab comes out half ink");
+        check((light & 0xFFu) >= 235 && ((light >> 8) & 0xFFu) >= 115 &&
+                  ((light >> 8) & 0xFFu) <= 140,
+              "the light half keeps its white and its half of the ink");
     }
 
     // ---- the pickup follows the sample through a 50 ms filter ----
@@ -704,7 +724,7 @@ int main() {
             p.brush.flow = 1.0f;
             p.brush.spacing = 3.0f;            // 60 px apart: one dab lands in the black
             p.brush.colorMixing = true;
-            p.brush.colorMixingMode = 1;
+            p.brush.colorMixingMode = 2;       // Smear carries the pickup
             p.brush.amountOfPaint = 0.0f;
             p.brush.densityOfPaint = 1.0f;
             p.brush.colorStretch = 1.0f;

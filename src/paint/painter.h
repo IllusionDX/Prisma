@@ -125,7 +125,13 @@ private:
     // the dab completed no level at all, which is a dab the layer has nothing to do with.
     bool accumulateDeposit(const IntRect &rect, float flow);
     uint32_t jitterColor(uint32_t base, float hAmt, float sAmt, float lAmt, float subMix);
-    uint32_t mixWetColor(float x, float y, float radius, uint32_t fgColor, float &flowOut);
+    // The wet dab's pick: averages its footprint (box-blurred and mixed back by the stretch
+    // in Running color), folds the sample into the stroke's pickup through the 50 ms filter,
+    // and returns the flow after the wet terms that scale it.
+    float wetPickup(float x, float y, float radius, float flow);
+    // The mix plane's leaf for one dab: every pixel the dab covers moves the colour the
+    // brush carries there and the coverage that holds it the way the brush's mode does.
+    void wetMixPlane(const IntRect &rect, uint32_t inkColor);
     float startEnvelope() const;
     BrushRasterBackend *ensureRasterBackend();
     void walkStroke(float x, float y, float pressure);   // stamps along the spline
@@ -225,6 +231,12 @@ private:
     bool pickupValid_ = false;
     float pickupR_ = 0.0f, pickupG_ = 0.0f, pickupB_ = 0.0f, pickupA_ = 0.0f;
     float pickupTime_ = 0.0f;   // ms of the last sample the pickup took
+    // The wet-mix plane: per pixel the colour the brush carries there (RGB) and the coverage
+    // that holds it (cell), materialised from the canvas the first time a dab reaches a tile.
+    TileGrid<4, float> mixPlane_;
+    bool mixPlaneActive_ = false;
+    // What the dab being stamped read from the canvas: its colour and coverage.
+    float wetSampleR_ = 0.0f, wetSampleG_ = 0.0f, wetSampleB_ = 0.0f, wetSampleA_ = 0.0f;
     // The readings the dab being resolved was shaped by, for the parts of the deposit that
     // are mixed per dab: the amount and the density of paint answer to the same sensors.
     SensorReadings lastReadings_;
