@@ -19,7 +19,7 @@ namespace prisma {
 namespace {
 
 constexpr VkDeviceSize kRgbaTileBytes = static_cast<VkDeviceSize>(kTileSize) * kTileSize * 4;
-constexpr VkDeviceSize kMaskTileBytes = static_cast<VkDeviceSize>(kTileSize) * kTileSize;
+constexpr VkDeviceSize kMaskTileBytes = static_cast<VkDeviceSize>(kTileSize) * kTileSize * sizeof(float);
 constexpr uint32_t kInvalidSlot = 0xFFFFFFFFu;
 
 struct alignas(16) GpuLayerDesc {
@@ -906,7 +906,7 @@ bool VulkanLayerCompositor::compositeTiles(const std::vector<Layer>& layers,
     uint64_t uploads = 0;
 
     // If preview is CPU-only (e.g. AVX2/Scalar backend with GPU compositor), upload touched mask tiles.
-    std::vector<const uint8_t*> cpuPreviewUploads;
+    std::vector<const float*> cpuPreviewUploads;
     if (activePreview && activePreview->mask && !useResidentStrokeMask) {
         cpuPreviewUploads.reserve(jobCount);
     }
@@ -925,7 +925,7 @@ bool VulkanLayerCompositor::compositeTiles(const std::vector<Layer>& layers,
         if (useResidentStrokeMask) {
             job.previewMaskSlot = strokePool->findSlotLocked(tc.x, tc.y);
         } else if (activePreview && activePreview->mask) {
-            if (const TileGrid<1>::Tile* mt = activePreview->mask->tiles().tile(tc.x, tc.y)) {
+            if (const TileGrid<1, float>::Tile* mt = activePreview->mask->tiles().tile(tc.x, tc.y)) {
                 job.previewMaskSlot = static_cast<uint32_t>(cpuPreviewUploads.size());
                 cpuPreviewUploads.push_back(mt->data());
             } else {
@@ -1551,7 +1551,7 @@ bool VulkanLayerCompositor::compositeToPresentSurface(const std::vector<Layer>& 
     uint64_t cacheHits = 0;
     uint64_t uploads = 0;
 
-    std::vector<const uint8_t*> cpuPreviewUploads;
+    std::vector<const float*> cpuPreviewUploads;
     if (activePreview && activePreview->mask && !useResidentStrokeMask) {
         cpuPreviewUploads.reserve(jobCount);
     }
@@ -1584,7 +1584,7 @@ bool VulkanLayerCompositor::compositeToPresentSurface(const std::vector<Layer>& 
         if (useResidentStrokeMask) {
             job.previewMaskSlot = strokePool->findSlotLocked(tc.x, tc.y);
         } else if (activePreview && activePreview->mask) {
-            if (const TileGrid<1>::Tile* mt = activePreview->mask->tiles().tile(tc.x, tc.y)) {
+            if (const TileGrid<1, float>::Tile* mt = activePreview->mask->tiles().tile(tc.x, tc.y)) {
                 job.previewMaskSlot = static_cast<uint32_t>(cpuPreviewUploads.size());
                 cpuPreviewUploads.push_back(mt->data());
             } else {
@@ -1982,7 +1982,7 @@ bool VulkanLayerCompositor::recordCompositeIntoImageLocked(void* vkCmdBuf,
     uint64_t cacheHits = 0;
     uint64_t uploads = 0;
 
-    std::vector<const uint8_t*> cpuPreviewUploads;
+    std::vector<const float*> cpuPreviewUploads;
     if (activePreview && activePreview->mask && !useResidentStrokeMask) {
         cpuPreviewUploads.reserve(jobCount);
     }
@@ -2015,7 +2015,7 @@ bool VulkanLayerCompositor::recordCompositeIntoImageLocked(void* vkCmdBuf,
         if (useResidentStrokeMask) {
             job.previewMaskSlot = strokePool->findSlotLocked(tc.x, tc.y);
         } else if (activePreview && activePreview->mask) {
-            if (const TileGrid<1>::Tile* mt = activePreview->mask->tiles().tile(tc.x, tc.y)) {
+            if (const TileGrid<1, float>::Tile* mt = activePreview->mask->tiles().tile(tc.x, tc.y)) {
                 job.previewMaskSlot = static_cast<uint32_t>(cpuPreviewUploads.size());
                 cpuPreviewUploads.push_back(mt->data());
             } else {

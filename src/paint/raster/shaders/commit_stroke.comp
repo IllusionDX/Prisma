@@ -11,7 +11,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 struct CommitJob {
     uint layerTileSlot;   // slot in layerTiles[] (64x64 RGBA8 = 4096 packed uints)
-    uint strokeMaskSlot;  // slot in strokeMaskWords[] (64x64 R8 = 1024 packed uints)
+    uint strokeMaskSlot;  // slot in strokeMaskCov[] (64x64 float = 4096 floats)
     uint pad0;
     uint pad1;
 };
@@ -21,7 +21,7 @@ layout(set = 0, binding = 0, std430) readonly buffer CommitJobBuffer {
 };
 
 layout(set = 0, binding = 1, std430) readonly buffer StrokeMaskPool {
-    uint strokeMaskWords[];
+    float strokeMaskCov[];
 };
 
 layout(set = 0, binding = 2, std430) buffer LayerTilePool {
@@ -54,12 +54,8 @@ void main() {
 
     CommitJob job = jobs[jobIdx];
 
-    uint wordIdx = job.strokeMaskSlot * 1024u + ly * 16u + (lx >> 2u);
-    uint shift = (lx & 3u) * 8u;
-    uint covByte = (strokeMaskWords[wordIdx] >> shift) & 0xFFu;
-    if (covByte == 0u) return;
-
-    float cov = float(covByte) * (1.0 / 255.0);
+    float cov = strokeMaskCov[job.strokeMaskSlot * 4096u + ly * 64u + lx];
+    if (cov <= 0.0) return;
     uint dstIdx = job.layerTileSlot * 4096u + ly * 64u + lx;
     uint dstPacked = layerTiles[dstIdx];
 

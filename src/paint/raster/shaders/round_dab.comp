@@ -4,8 +4,8 @@
 // round-dab brush rasterization. Uses `precise` (SPIR-V NoContraction) so IEEE-754
 // mul + add + sqrt match the CPU Scalar and AVX2 backends deterministically.
 //
-// Each thread evaluates 4 contiguous horizontal pixels and writes 1 aligned uint32
-// word (4 x uint8 coverage bytes) -> zero atomics, zero races, 64-byte coalesced I/O.
+// Each thread evaluates 4 contiguous horizontal pixels and writes 4 floats
+// (float coverage in [0, 1]) -> zero atomics, zero races, coalesced I/O.
 
 layout(local_size_x = 16, local_size_y = 8, local_size_z = 1) in;
 
@@ -52,16 +52,16 @@ layout(set = 0, binding = 2, std430) readonly buffer IndexBuffer {
 };
 
 layout(set = 0, binding = 3, std430) buffer TileBuffer {
-    uint tileWords[];
+    float tileCov[];
 };
 
 layout(push_constant) uniform PushConstants {
     uint jobCount;
 } pc;
 
-uint evalDabPixel(PreparedDab d, int px, int py) {
+float evalDabPixel(PreparedDab d, int px, int py) {
     if (px < d.x0 || px >= d.x1 || py < d.y0 || py >= d.y1) {
-        return 0u;
+        return 0.0;
     }
 
     precise float dx = (float(px) + 0.5) - d.x;
@@ -70,7 +70,7 @@ uint evalDabPixel(PreparedDab d, int px, int py) {
     precise float dy2 = dy * dy;
     precise float dist2 = dx2 + dy2;
     if (dist2 >= d.outer2) {
-        return 0u;
+        return 0.0;
     }
 
     precise float val = d.scaleAlpha;
@@ -96,8 +96,7 @@ uint evalDabPixel(PreparedDab d, int px, int py) {
         val = cov * d.scaleAlpha;
     }
 
-    precise float clamped = clamp(val, 0.0, 255.0);
-    return uint(clamped);
+    return clamp(val, 0.0, 1.0);
 }
 
 void main() {
@@ -107,19 +106,17 @@ void main() {
     }
 
     TileJob job = jobs[jobIdx];
-    uint wordCol = gl_GlobalInvocationID.x; // 0..15 (4 pixels per uint32)
+    uint wordCol = gl_GlobalInvocationID.x; // 0..15 (4 pixels per thread)
     uint localY  = gl_GlobalInvocationID.y; // 0..63
     if (wordCol >= 16u || localY >= 64u) {
         return;
     }
 
-    uint wordOffset = job.tileSlot * 1024u + localY * 16u + wordCol;
-    uint packed = tileWords[wordOffset];
-
-    uint c0 = (packed >>  0u) & 0xFFu;
-    uint c1 = (packed >>  8u) & 0xFFu;
-    uint c2 = (packed >> 16u) & 0xFFu;
-    uint c3 = (packed >> 24u) & 0xFFu;
+    uint baseOff = job.tileSlot * 4096u + localY * 64u + wordCol * 4u;
+    float c0 = tileCov[baseOff + 0u];
+    float c1 = tileCov[baseOff + 1u];
+    float c2 = tileCov[baseOff + 2u];
+    float c3 = tileCov[baseOff + 3u];
 
     int baseX = job.tx * 64 + int(wordCol * 4u);
     int py    = job.ty * 64 + int(localY);
@@ -137,5 +134,8 @@ void main() {
         c3 = max(c3, evalDabPixel(d, baseX + 3, py));
     }
 
-    tileWords[wordOffset] = c0 | (c1 << 8u) | (c2 << 16u) | (c3 << 24u);
+    tileCov[baseOff + 0u] = c0;
+    tileCov[baseOff + 1u] = c1;
+    tileCov[baseOff + 2u] = c2;
+    tileCov[baseOff + 3u] = c3;
 }

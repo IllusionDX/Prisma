@@ -49,10 +49,16 @@ public:
                      float flow, float angle = 0.0f, const DabTexture& texture = {},
                      float aspect = 1.0f, bool flipH = false, bool flipV = false);
 
-    uint8_t coverage(int x, int y) const { return (uint8_t)grid_.pixel(x, y); }
-    const TileGrid<1>& tiles() const { return grid_; }
-    TileGrid<1>& mutableTiles() { return grid_; }
+    float coverage(int x, int y) const {
+        const float* p = grid_.at(x, y);
+        return p ? *p : 0.0f;
+    }
+    const TileGrid<1, float>& tiles() const { return grid_; }
+    TileGrid<1, float>& mutableTiles() { return grid_; }
     void mergeBounds(const IntRect& rect) { bounds_.merge(rect); }
+
+    // Modulates accumulated stroke coverage once with a texture (post-stroke mode).
+    void applyTexture(const DabTexture& texture);
 
     // Extracts a boundary edge mask (pixels inside the stroke whose neighborhood
     // drops below their own coverage) for Watercolor Edge rendering.
@@ -72,27 +78,22 @@ public:
 
     // A tile of coverage copied in, for a mask that is filled from somewhere else: a stroke
     // painted on a worker arrives one batch of tiles at a time.
-    void putTile(uint64_t key, const uint8_t* pixels) {
+    void putTile(uint64_t key, const float* pixels) {
         auto& tile = grid_.ensureTile(keyTileX(key), keyTileY(key));
         std::copy(pixels, pixels + tile.size(), tile.begin());
     }
 
 private:
-    TileGrid<1> grid_;
+    TileGrid<1, float> grid_;
     IntRect bounds_;
 };
 
 // Composites a coverage grid onto a layer: `color` is r|g<<8|b<<16|a<<24; with
 // `erase` the coverage removes alpha instead of painting color, and `blend` mixes
 // the color with what is already there before the coverage weighs it in. A stroke's
-// mask and a fill's region are both coverage, and both are committed through the
-// document, so the work is free rather than a method of either of them.
-//
-// The destination carries the depth: the color is converted into the layer's own
-// channels on the way in, and the coverage itself is always 8 bits, because it is
-// an estimate of how much of a pixel the stroke covers rather than a color.
-template <int BPP, typename T>
-void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage, uint32_t color,
+// float coverage mask and a fill's 8-bit region share the same path.
+template <int BPP, typename T, typename MaskT>
+void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1, MaskT>& coverage, uint32_t color,
                    bool erase, const float* inks = nullptr,
                    BlendMode blend = BlendMode::Normal);
 
@@ -101,7 +102,7 @@ void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage, uint32_t 
 // replacement against the existing pixel; when `alphaLock` is true, existing alpha is
 // preserved and fully transparent pixels are left untouched.
 template <int BPP, typename T>
-void applyCoverageColour(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage,
+void applyCoverageColour(TileGrid<BPP, T>& dst, const TileGrid<1, float>& coverage,
                          const TileGrid<4, float>& colours, float alphaScale, BlendMode blend,
                          const TileGrid<1>* selection = nullptr, bool alphaLock = false);
 

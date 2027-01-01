@@ -506,6 +506,11 @@ private:
     // dab and still undo as a single gesture.
     void applyMask(int layerIndex, const TileGrid<1>& coverage, uint32_t color, bool erase,
                    const float* inks = nullptr, BlendMode blend = BlendMode::Normal);
+    void applyMask(int layerIndex, const TileGrid<1, float>& coverage, uint32_t color, bool erase,
+                   const float* inks = nullptr, BlendMode blend = BlendMode::Normal);
+    template <typename MaskT>
+    void applyMaskImpl(int layerIndex, const TileGrid<1, MaskT>& coverage, uint32_t color,
+                       bool erase, const float* inks, BlendMode blend);
     void pushStep(Step step, bool mergeable = false);
     void noteApplied(const Step& step);
     // The tiles an edit touched, as dirty: each one's own rect rather than the

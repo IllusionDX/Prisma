@@ -58,7 +58,7 @@ struct alignas(16) PreparedDab {
     float profile = 1.0f;     // hardness profile: full inside this fraction of the radius
     float invSpan = 0.0f;     // 1 / (1 - profile)
     float join = 1.0f;        // around this fraction the two quadratic joins meet
-    float scaleAlpha = 0.0f;  // clamp(flow, 0, 1) * 255.0f
+    float scaleAlpha = 0.0f;  // clamp(flow, 0, 1)
     uint32_t flags = 0;       // kDabFlag*
     int32_t x0 = 0;           // inclusive pixel bounds
     int32_t y0 = 0;
@@ -95,7 +95,7 @@ inline PreparedDab prepareRoundDab(float x, float y, float radius, float hardnes
     out.profile = dab.profile;
     out.invSpan = dab.invSpan;
     out.join = dab.join;
-    out.scaleAlpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    out.scaleAlpha = std::clamp(flow, 0.0f, 1.0f);
     out.flags = dab.soft ? kDabFlagProfile : 0u;
     // The radius inside which the coverage is known to be one: the profile is still full
     // there and (with an AA class) the rim band has not started.

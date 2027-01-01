@@ -133,6 +133,8 @@ private:
     // the dab leaves the plane's average in the stroke's pickup. `flowScale` scales the
     // mask coverage in floating point when the stamp did not already fold flow into it.
     void wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScale);
+    bool hasPostStrokeTexture() const;
+    void applyPostStrokeWetTexture();
     bool needsInOutReplay() const;
     float inOutFactor() const;
     float inOutSizeFactor() const;
@@ -267,6 +269,11 @@ private:
     // that holds it (cell), materialised from the canvas the first time a dab reaches a tile.
     TileGrid<4, float> mixPlane_;
     bool mixPlaneActive_ = false;
+    // Post-stroke texture state for wet-mix strokes with TextureForPlot == 0.
+    TileGrid<4, float> wetBase_;
+    StrokeMask postTexMask_;
+    bool postTexActive_ = false;
+    float postTexDepth_ = 1.0f;
     // What the dab being stamped read from the canvas: its colour and coverage.
     float wetSampleR_ = 0.0f, wetSampleG_ = 0.0f, wetSampleB_ = 0.0f, wetSampleA_ = 0.0f;
     // The readings the dab being resolved was shaped by, for the parts of the deposit that

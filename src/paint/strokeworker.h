@@ -56,7 +56,7 @@ struct StrokeBatch {
     bool erase = false;
     bool hasInks = false;
     float inks[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    std::vector<std::pair<uint64_t, std::vector<uint8_t>>> tiles;
+    std::vector<std::pair<uint64_t, std::vector<float>>> tiles;
     bool done = false;
     // A build-up stroke: this batch is one dab, already blended, to be applied now inside
     // the stroke's open history step rather than accumulated into a mask.

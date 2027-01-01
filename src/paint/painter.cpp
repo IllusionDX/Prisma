@@ -211,6 +211,12 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
     // mixing keeps one colour.
     mixPlaneActive_ = buildUp_ && brush.colorMixing && !erase_;
     if (mixPlaneActive_) mixPlane_.resize(target.width(), target.height());
+    postTexDepth_ = 1.0f;
+    postTexActive_ = mixPlaneActive_ && hasPostStrokeTexture();
+    if (postTexActive_) {
+        wetBase_.resize(target.width(), target.height());
+        postTexMask_.reset(target.width(), target.height());
+    }
 
     BrushRasterBackend *backend = ensureRasterBackend();
     if (backend && !buildUp_)
@@ -313,6 +319,7 @@ void Painter::finish() {
             const bool allowGpuCommit = !(brush.watercolorEdge && !erase_) &&
                                         !brush.dualBrushEnabled &&
                                         !antiOverflowActive_ &&
+                                        !hasPostStrokeTexture() &&
                                         !(erase_ && brush.eraseAllLayers);
             if (allowGpuCommit && raster_ && raster_->hasResidentGpuStrokeMask() && target_ &&
                 target_->valid() && painted()) {
@@ -348,6 +355,8 @@ void Painter::finish() {
                 mask_.combineDual(dualMask_, brush.dualBrushMode);
             if (antiOverflowActive_)
                 mask_.clipToRegion(antiOverflowAllowed_);
+            if (hasPostStrokeTexture() && !erase_)
+                mask_.applyTexture(brush.dabTexture(postTexDepth_, brush.opacity));
 
             if (erase_ && brush.eraseAllLayers && target_->document()) {
                 target_->document()->eraseAllVisibleLayers(mask_);
@@ -376,7 +385,10 @@ void Painter::finish() {
                                 hasInks_ ? inks_ : nullptr);
             }
         }
-        if (buildUp_) target_->endStroke();
+        if (buildUp_) {
+            if (postTexActive_) applyPostStrokeWetTexture();
+            target_->endStroke();
+        }
         target_->dropPreview(&mask_);
     }
     if (engine_) engine_->end();
@@ -1016,28 +1028,46 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScal
     float sumW = 0.0f, sumR = 0.0f, sumG = 0.0f, sumB = 0.0f;
     int count = 0;
 
-    const TileGrid<1> &dabTiles = dabMask_.tiles();
+    const TileGrid<1, float> &dabTiles = dabMask_.tiles();
     for (int ty = tileOf(rect.y0); ty <= tileOf(rect.y1 - 1); ++ty) {
         for (int tx = tileOf(rect.x0); tx <= tileOf(rect.x1 - 1); ++tx) {
-            const TileGrid<1>::Tile *dab = dabTiles.tile(tx, ty);
+            const TileGrid<1, float>::Tile *dab = dabTiles.tile(tx, ty);
             if (!dab) continue;
             TileGrid<4, float>::Tile *plane = mixPlane_.tile(tx, ty);
+            TileGrid<4, float>::Tile *base = postTexActive_ ? wetBase_.tile(tx, ty) : nullptr;
             if (!plane) {
                 // First dab to reach this tile: the plane starts as the canvas holds it.
                 TileGrid<4, float>::Tile &fresh = mixPlane_.ensureTile(tx, ty);
+                TileGrid<4, float>::Tile *freshBase =
+                    postTexActive_ ? &wetBase_.ensureTile(tx, ty) : nullptr;
                 for (int py = 0; py < kTileSize; ++py) {
                     for (int px = 0; px < kTileSize; ++px) {
                         const int gx = tx * kTileSize + px, gy = ty * kTileSize + py;
                         float cr = 0.0f, cg = 0.0f, cb = 0.0f, ca = 0.0f;
                         doc->activeLayerPixel(gx, gy, cr, cg, cb, ca);
-                        float *d = fresh.data() + TileGrid<4, float>::tileOffset(gx, gy);
+                        const size_t off = TileGrid<4, float>::tileOffset(gx, gy);
+                        float *d = fresh.data() + off;
                         d[0] = cr;
                         d[1] = cg;
                         d[2] = cb;
                         d[3] = ca;
+                        if (freshBase) {
+                            float *b = freshBase->data() + off;
+                            b[0] = cr;
+                            b[1] = cg;
+                            b[2] = cb;
+                            b[3] = ca;
+                        }
                     }
                 }
                 plane = &fresh;
+                base = freshBase;
+            }
+            (void)base;
+            float *ptData = nullptr;
+            if (postTexActive_) {
+                postTexMask_.mutableTiles().include(tx * kTileSize, ty * kTileSize);
+                ptData = postTexMask_.mutableTiles().ensureTile(tx, ty).data();
             }
             const int row0 = std::max(rect.y0, ty * kTileSize);
             const int row1 = std::min(rect.y1, (ty + 1) * kTileSize);
@@ -1046,9 +1076,14 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScal
             for (int y = row0; y < row1; ++y) {
                 const size_t maskRow = size_t(y - ty * kTileSize) * kTileSize;
                 for (int x = col0; x < col1; ++x) {
-                    const uint8_t cb8 = (*dab)[maskRow + static_cast<size_t>(x - tx * kTileSize)];
-                    if (cb8 == 0) continue;
-                    const float cov = (float(cb8) / 255.0f) * flowScale;
+                    const size_t lo = maskRow + static_cast<size_t>(x - tx * kTileSize);
+                    const float dabCov = (*dab)[lo];
+                    if (dabCov <= 0.0f) continue;
+                    const float cov = dabCov * flowScale;
+                    if (ptData) {
+                        const float prev = ptData[lo];
+                        ptData[lo] = std::min(1.0f, prev + (1.0f - prev) * cov);
+                    }
                     float *p = plane->data() + TileGrid<4, float>::tileOffset(x, y);
                     float &ar = p[0], &ag = p[1], &ab = p[2], &cell = p[3];
                     if (cell > 0.0f) {
@@ -1104,12 +1139,14 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScal
                     }
                 }
             }
+            if (ptData)
+                postTexMask_.mergeBounds(IntRect{col0, row0, col1, row1});
         }
     }
 
     // The sink's average is the pickup: a first-order filter with a 50 ms constant over the
     // dabs' averages, so a slow drag carries the colour it had and a fast one arrives.
-    if (count > 0 && sumW > 0.000001f) {
+            if (count > 0 && sumW > 0.000001f) {
         const float avgR = sumR / sumW, avgG = sumG / sumW, avgB = sumB / sumW;
         const float avgW = sumW / float(count);
         const float dt = (lastTime_ - pickupTime_) * 0.001f;
@@ -1222,10 +1259,70 @@ void Painter::stamp(float x, float y, float pressure) {
     emitDabsAt(x, y, pressure, false);
 }
 
+bool Painter::hasPostStrokeTexture() const {
+    return brush.texture.valid() && brush.textureDepth > 0.0f && !brush.textureApplyPerPlot;
+}
+
+void Painter::applyPostStrokeWetTexture() {
+    if (!target_ || !target_->valid() || postTexMask_.bounds().empty()) return;
+    const DabTexture postTex = brush.dabTexture(postTexDepth_, brush.opacity);
+    if (!postTex.active()) return;
+
+    const IntRect b = postTexMask_.bounds();
+    for (int ty = tileOf(b.y0); ty <= tileOf(b.y1 - 1); ++ty) {
+        const int row0 = std::max(b.y0, ty * kTileSize);
+        const int row1 = std::min(b.y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(b.x0); tx <= tileOf(b.x1 - 1); ++tx) {
+            const TileGrid<1, float>::Tile *maskTile = postTexMask_.tiles().tile(tx, ty);
+            const TileGrid<4, float>::Tile *planeTile = mixPlane_.tile(tx, ty);
+            TileGrid<4, float>::Tile *baseTile = wetBase_.tile(tx, ty);
+            if (!maskTile || !planeTile || !baseTile) continue;
+            const int col0 = std::max(b.x0, tx * kTileSize);
+            const int col1 = std::min(b.x1, (tx + 1) * kTileSize);
+            for (int y = row0; y < row1; ++y) {
+                for (int x = col0; x < col1; ++x) {
+                    const size_t mo = TileGrid<1, float>::tileOffset(x, y);
+                    const float cov = (*maskTile)[mo];
+                    if (cov <= 0.0f) continue;
+                    const float shaped = std::clamp(
+                        postTex.modulate(cov, float(x) + 0.5f, float(y) + 0.5f), 0.0f, 1.0f);
+                    const float w = cov > 1e-6f ? std::clamp(shaped / cov, 0.0f, 1.0f) : 0.0f;
+                    const size_t po = TileGrid<4, float>::tileOffset(x, y);
+                    const float *m = planeTile->data() + po;
+                    float *o = baseTile->data() + po;
+                    const float ba = o[3];
+                    const float ma = m[3];
+                    if (ba <= 1e-6f) {
+                        o[0] = m[0];
+                        o[1] = m[1];
+                        o[2] = m[2];
+                        o[3] = ma * w;
+                    } else {
+                        const float oa = ba + (ma - ba) * w;
+                        if (oa <= 1e-6f) {
+                            o[0] = o[1] = o[2] = o[3] = 0.0f;
+                        } else {
+                            const float inv = 1.0f / oa;
+                            o[0] = (o[0] * ba * (1.0f - w) + m[0] * ma * w) * inv;
+                            o[1] = (o[1] * ba * (1.0f - w) + m[1] * ma * w) * inv;
+                            o[2] = (o[2] * ba * (1.0f - w) + m[2] * ma * w) * inv;
+                            o[3] = oa;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    target_->markDirty(b.x0, b.y0, b.x1, b.y1);
+    target_->commitLiveColour(target_->activeIndex(), postTexMask_, wetBase_, 1.0f,
+                              hasInks_ ? inks_ : nullptr, brush.blend);
+}
+
 void Painter::stampShape(const Dab &dab) {
     if (!engine_ || !target_ || !mask_.valid()) return;
     if (buildUp_ && !dabMask_.valid()) return;
     Dab effective = dab;
+    if (hasPostStrokeTexture()) postTexDepth_ = effective.textureDepth;
     uint32_t dabColor = color_;
     if (buildUp_ && !erase_) {
         if (brush.colorMixing) {
@@ -1244,10 +1341,10 @@ void Painter::stampShape(const Dab &dab) {
         if (antiOverflowActive_)
             dabMask_.clipToRegion(antiOverflowAllowed_);
         const float deposit = effective.flow;
-        // A textured dab hands its flow to the stamp: the pattern reads the coverage already
-        // scaled by it, so the deposit must not be applied a second time.
-        const bool textured = brush.texture.valid() && brush.textureDepth > 0.0f &&
-                              effective.textureDepth > 0.0f;
+        // A per-dab textured stroke hands its flow to the stamp so the pattern reads the
+        // coverage already scaled by it without applying deposit a second time.
+        const bool textured = brush.textureApplyPerPlot && brush.texture.valid() &&
+                              brush.textureDepth > 0.0f && effective.textureDepth > 0.0f;
         effective.flow = textured ? deposit : 1.0f;
         const IntRect r = engine_->dab(effective);
         if (r.empty()) return;
@@ -1276,37 +1373,44 @@ void Painter::stampShape(const Dab &dab) {
     // The mask accumulates the stroke; it composites at the end.
 }
 
-// Adds one dab's shape to what the stroke has waiting and leaves in `dabMask_` the whole
-// levels of deposit it completed, which is what the layer is composited with. The fraction
-// stays in `deposit_` for the next dab: that is what lets a flow under one level of the mask
-// - a light touch on a brush whose flow curve starts near nothing - paint at all, instead of
-// rounding to nothing on every dab for as long as the stroke lasts.
+// Adds one dab's shape to what the stroke has waiting and leaves in `dabMask_` the coverage
+// to composite. On 8-bit layers the fractional sub-level stays in `deposit_` so faint flows
+// accumulate across dabs instead of rounding to zero; deeper layers pass exact float coverage.
 bool Painter::accumulateDeposit(const IntRect &rect, float flow) {
     if (flow <= 0.0f || rect.empty()) return false;
     bool any = false;
-    TileGrid<1> &shape = dabMask_.mutableTiles();
+    const bool quantize8 =
+        !target_ || !target_->document() ||
+        target_->document()->pixelFormat().depth == ChannelDepth::Int8;
+    TileGrid<1, float> &shape = dabMask_.mutableTiles();
     for (int ty = tileOf(rect.y0); ty <= tileOf(rect.y1 - 1); ++ty) {
         const int row0 = std::max(rect.y0, ty * kTileSize);
         const int row1 = std::min(rect.y1, (ty + 1) * kTileSize);
         for (int tx = tileOf(rect.x0); tx <= tileOf(rect.x1 - 1); ++tx) {
-            TileGrid<1>::Tile *dab = shape.tile(tx, ty);
+            TileGrid<1, float>::Tile *dab = shape.tile(tx, ty);
             if (!dab) continue;   // the dab did not reach this tile
             const int col0 = std::max(rect.x0, tx * kTileSize);
             const int col1 = std::min(rect.x1, (tx + 1) * kTileSize);
-            float *waiting = deposit_.ensureTile(tx, ty).data();
+            float *waiting = quantize8 ? deposit_.ensureTile(tx, ty).data() : nullptr;
             for (int y = row0; y < row1; ++y) {
-                const size_t row = TileGrid<1>::tileOffset(col0, y);
+                const size_t row = TileGrid<1, float>::tileOffset(col0, y);
                 for (int x = 0; x < col1 - col0; ++x) {
                     const size_t at = row + static_cast<size_t>(x);
-                    const float reached = waiting[at] + float(dab->data()[at]) * flow;
-                    const float whole = std::floor(reached);
-                    waiting[at] = reached - whole;
-                    // Zero when the dab completed no level here: what is left is the
-                    // fraction, waiting for the next dabs to add up to one.
-                    const uint8_t level =
-                        whole <= 0.0f ? 0 : static_cast<uint8_t>(std::min(whole, 255.0f));
-                    dab->data()[at] = level;
-                    any = any || level != 0;
+                    const float c = dab->data()[at];
+                    if (c <= 0.0f) continue;
+                    if (!quantize8) {
+                        const float level = std::clamp(c * flow, 0.0f, 1.0f);
+                        dab->data()[at] = level;
+                        any = any || level > 0.0f;
+                    } else {
+                        const float reached = waiting[at] + c * 255.0f * flow;
+                        const float whole = std::floor(reached);
+                        waiting[at] = reached - whole;
+                        const float level =
+                            whole <= 0.0f ? 0.0f : std::min(whole, 255.0f) / 255.0f;
+                        dab->data()[at] = level;
+                        any = any || level > 0.0f;
+                    }
                 }
             }
         }

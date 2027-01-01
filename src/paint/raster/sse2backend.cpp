@@ -28,7 +28,7 @@ namespace {
 // Runs on every x86-64 CPU since 2003 (Core 2, Athlon 64, old Pentium/Celeron).
 // Because fp_contract is disabled and we use identical mul + add + sqrt + trunc-to-int
 // operations as ScalarRasterBackend, every single pixel matches Scalar bit-for-bit (0 diff).
-inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, uint8_t* tileData) {
+inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, float* tileData) {
     const int tileX0 = tx * kTileSize;
     const int tileY0 = ty * kTileSize;
     const int col0 = std::max(d.x0, tileX0);
@@ -50,12 +50,11 @@ inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, uint8_t* 
     const __m128 vZero = _mm_setzero_ps();
     const __m128 vOne = _mm_set1_ps(1.0f);
     const __m128 vTwo = _mm_set1_ps(2.0f);
-    const __m128 vMax255 = _mm_set1_ps(255.0f);
     const __m128 vOffsets = _mm_setr_ps(0.5f, 1.5f, 2.5f, 3.5f);
     const bool hasProfile = (d.flags & kDabFlagProfile) != 0u;
     const bool hasAa = d.aaBand > 0.0f;
-    const uint8_t fullByte = static_cast<uint8_t>(std::clamp(d.scaleAlpha, 0.0f, 255.0f));
-    const __m128i vFullByte = _mm_set1_epi8(static_cast<char>(fullByte));
+    const float fullCov = std::clamp(d.scaleAlpha, 0.0f, 1.0f);
+    const __m128 vFullCov = _mm_set1_ps(fullCov);
 
     for (int py = row0; py < row1; ++py) {
         const float dy = (float(py) + 0.5f) - d.y;
@@ -63,7 +62,7 @@ inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, uint8_t* 
         if (dy2 >= d.outer2) continue;
 
         const __m128 vDy2 = _mm_set1_ps(dy2);
-        uint8_t* dstRow = tileData + static_cast<size_t>(py & kTileMask) * kTileSize;
+        float* dstRow = tileData + static_cast<size_t>(py & kTileMask) * kTileSize;
 
         int pxi = col0;
         const int vecEnd = col1 - 3;
@@ -78,15 +77,10 @@ inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, uint8_t* 
             const __m128 insideInner = _mm_cmple_ps(vDist2, vInner2);
             const int innerMask = _mm_movemask_ps(insideInner);
 
-            uint8_t* dst = dstRow + (pxi & kTileMask);
+            float* dst = dstRow + (pxi & kTileMask);
             if (innerMask == 0x0F) {
-                // Fast path: all 4 pixels are solidly inside the inner core.
-                uint32_t cur4 = 0u;
-                std::memcpy(&cur4, dst, 4);
-                const __m128i vCur = _mm_cvtsi32_si128(static_cast<int>(cur4));
-                const uint32_t merged4 = static_cast<uint32_t>(
-                    _mm_cvtsi128_si32(_mm_max_epu8(vCur, vFullByte)));
-                std::memcpy(dst, &merged4, 4);
+                const __m128 vCur = _mm_loadu_ps(dst);
+                _mm_storeu_ps(dst, _mm_max_ps(vCur, vFullCov));
                 continue;
             }
 
@@ -109,19 +103,10 @@ inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, uint8_t* 
                 vCov = _mm_mul_ps(vCov, vRimC);
             }
             const __m128 vVal = _mm_and_ps(insideOuter, _mm_mul_ps(vCov, vScaleAlpha));
+            const __m128 vClamped = _mm_min_ps(vOne, _mm_max_ps(vZero, vVal));
 
-            const __m128 vClamped = _mm_min_ps(vMax255, _mm_max_ps(vZero, vVal));
-            const __m128i vI32 = _mm_cvttps_epi32(vClamped);
-            // Pure SSE2 pack: values are in [0, 255], so signed 32->16 then unsigned 16->8 is exact.
-            const __m128i packed16 = _mm_packs_epi32(vI32, vI32);
-            const __m128i packed8 = _mm_packus_epi16(packed16, packed16);
-
-            uint32_t cur4 = 0u;
-            std::memcpy(&cur4, dst, 4);
-            const __m128i vCur = _mm_cvtsi32_si128(static_cast<int>(cur4));
-            const uint32_t merged4 = static_cast<uint32_t>(
-                _mm_cvtsi128_si32(_mm_max_epu8(vCur, packed8)));
-            std::memcpy(dst, &merged4, 4);
+            const __m128 vCur = _mm_loadu_ps(dst);
+            _mm_storeu_ps(dst, _mm_max_ps(vCur, vClamped));
         }
 
         // Scalar tail for remaining < 4 pixels, identical strict IEEE-754 math.
@@ -148,7 +133,7 @@ inline void stampDabIntoTileSse2(const PreparedDab& d, int tx, int ty, uint8_t* 
                 val = cov * d.scaleAlpha;
             }
 
-            const uint8_t v = static_cast<uint8_t>(std::clamp(val, 0.0f, 255.0f));
+            const float v = std::clamp(val, 0.0f, 1.0f);
             const int localX = pxi & kTileMask;
             if (v > dstRow[localX]) dstRow[localX] = v;
         }
@@ -180,19 +165,19 @@ public:
         const IntRect dirty = binner_.bin(dabs, count);
         if (dirty.empty()) return dirty;
 
-        TileGrid<1>& grid = mask.mutableTiles();
+        TileGrid<1, float>& grid = mask.mutableTiles();
         grid.include(dirty.x0, dirty.y0);
         grid.include(dirty.x1 - 1, dirty.y1 - 1);
 
         const auto& jobs = binner_.jobs();
         const auto& indices = binner_.dabIndices();
 
-        // Tile-outer / dab-inner: each 4 KB 64x64 tile stays hot in L1 cache
+        // Tile-outer / dab-inner: each 16 KB float tile stays hot in L1 cache
         // while all dabs overlapping it are swept with 4-wide SSE2.
-        alignas(16) uint8_t scratch[kTileSize * kTileSize];
+        alignas(16) float scratch[kTileSize * kTileSize];
         for (const TileJob& job : jobs) {
-            TileGrid<1>::Tile* existing = grid.tile(job.tx, job.ty);
-            uint8_t* dst = nullptr;
+            TileGrid<1, float>::Tile* existing = grid.tile(job.tx, job.ty);
+            float* dst = nullptr;
             if (existing) {
                 dst = existing->data();
             } else {
@@ -208,9 +193,10 @@ public:
             if (!existing) {
                 bool any = false;
                 const __m128i vZero = _mm_setzero_si128();
+                const uint8_t* raw = reinterpret_cast<const uint8_t*>(scratch);
                 for (size_t off = 0; off < sizeof(scratch); off += 16) {
                     const __m128i chunk = _mm_load_si128(
-                        reinterpret_cast<const __m128i*>(scratch + off));
+                        reinterpret_cast<const __m128i*>(raw + off));
                     if (_mm_movemask_epi8(_mm_cmpeq_epi8(chunk, vZero)) != 0xFFFF) {
                         any = true;
                         break;

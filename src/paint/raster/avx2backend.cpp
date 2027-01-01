@@ -27,7 +27,7 @@ namespace {
 // Strict IEEE-754 8-wide AVX2 tile kernel.
 // Because fp_contract is disabled and we use identical mul + add + sqrt + trunc-to-int
 // operations as ScalarRasterBackend, every single pixel matches Scalar bit-for-bit (0 diff).
-inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* tileData) {
+inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, float* tileData) {
     const int tileX0 = tx * kTileSize;
     const int tileY0 = ty * kTileSize;
     const int col0 = std::max(d.x0, tileX0);
@@ -49,11 +49,11 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
     const __m256 vZero = _mm256_setzero_ps();
     const __m256 vOne = _mm256_set1_ps(1.0f);
     const __m256 vTwo = _mm256_set1_ps(2.0f);
-    const __m256 vMax255 = _mm256_set1_ps(255.0f);
     const __m256 vOffsets = _mm256_setr_ps(0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f);
     const bool hasProfile = (d.flags & kDabFlagProfile) != 0u;
     const bool hasAa = d.aaBand > 0.0f;
-    const uint8_t fullByte = static_cast<uint8_t>(std::clamp(d.scaleAlpha, 0.0f, 255.0f));
+    const float fullCov = std::clamp(d.scaleAlpha, 0.0f, 1.0f);
+    const __m256 vFullCov = _mm256_set1_ps(fullCov);
 
     for (int py = row0; py < row1; ++py) {
         const float dy = (float(py) + 0.5f) - d.y;
@@ -61,7 +61,7 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
         if (dy2 >= d.outer2) continue;
 
         const __m256 vDy2 = _mm256_set1_ps(dy2);
-        uint8_t* dstRow = tileData + static_cast<size_t>(py & kTileMask) * kTileSize;
+        float* dstRow = tileData + static_cast<size_t>(py & kTileMask) * kTileSize;
 
         int pxi = col0;
         const int vecEnd = col1 - 7;
@@ -77,12 +77,10 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
             const __m256 insideInner = _mm256_cmp_ps(vDist2, vInner2, _CMP_LE_OQ);
             const int innerMask = _mm256_movemask_ps(insideInner);
 
-            uint8_t* dst = dstRow + (pxi & kTileMask);
+            float* dst = dstRow + (pxi & kTileMask);
             if (innerMask == 0xFF) {
-                // Fast path: all 8 pixels are solidly inside the inner core.
-                const __m128i cur = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(dst));
-                const __m128i full = _mm_set1_epi8(static_cast<char>(fullByte));
-                _mm_storel_epi64(reinterpret_cast<__m128i*>(dst), _mm_max_epu8(cur, full));
+                const __m256 cur = _mm256_loadu_ps(dst);
+                _mm256_storeu_ps(dst, _mm256_max_ps(cur, vFullCov));
                 continue;
             }
 
@@ -105,16 +103,10 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
                 vCov = _mm256_mul_ps(vCov, vRimC);
             }
             const __m256 vVal = _mm256_and_ps(insideOuter, _mm256_mul_ps(vCov, vScaleAlpha));
+            const __m256 vClamped = _mm256_min_ps(vOne, _mm256_max_ps(vZero, vVal));
 
-            const __m256 vClamped = _mm256_min_ps(vMax255, _mm256_max_ps(vZero, vVal));
-            const __m256i vI32 = _mm256_cvttps_epi32(vClamped);
-            const __m128i lo = _mm256_castsi256_si128(vI32);
-            const __m128i hi = _mm256_extracti128_si256(vI32, 1);
-            const __m128i packed16 = _mm_packus_epi32(lo, hi);
-            const __m128i packed8 = _mm_packus_epi16(packed16, packed16);
-
-            const __m128i cur = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(dst));
-            _mm_storel_epi64(reinterpret_cast<__m128i*>(dst), _mm_max_epu8(cur, packed8));
+            const __m256 cur = _mm256_loadu_ps(dst);
+            _mm256_storeu_ps(dst, _mm256_max_ps(cur, vClamped));
         }
 
         // Scalar tail for remaining < 8 pixels, identical strict IEEE-754 math.
@@ -141,7 +133,7 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
                 val = cov * d.scaleAlpha;
             }
 
-            const uint8_t v = static_cast<uint8_t>(std::clamp(val, 0.0f, 255.0f));
+            const float v = std::clamp(val, 0.0f, 1.0f);
             const int localX = pxi & kTileMask;
             if (v > dstRow[localX]) dstRow[localX] = v;
         }
@@ -174,19 +166,19 @@ public:
         const IntRect dirty = binner_.bin(dabs, count);
         if (dirty.empty()) return dirty;
 
-        TileGrid<1>& grid = mask.mutableTiles();
+        TileGrid<1, float>& grid = mask.mutableTiles();
         grid.include(dirty.x0, dirty.y0);
         grid.include(dirty.x1 - 1, dirty.y1 - 1);
 
         const auto& jobs = binner_.jobs();
         const auto& indices = binner_.dabIndices();
 
-        // Tile-outer / dab-inner: each 4 KB 64x64 tile stays hot in L1 cache
+        // Tile-outer / dab-inner: each 16 KB float tile stays hot in L1 cache
         // while all dabs overlapping it are swept with 8-wide AVX2.
-        alignas(32) uint8_t scratch[kTileSize * kTileSize];
+        alignas(32) float scratch[kTileSize * kTileSize];
         for (const TileJob& job : jobs) {
-            TileGrid<1>::Tile* existing = grid.tile(job.tx, job.ty);
-            uint8_t* dst = nullptr;
+            TileGrid<1, float>::Tile* existing = grid.tile(job.tx, job.ty);
+            float* dst = nullptr;
             if (existing) {
                 dst = existing->data();
             } else {
@@ -202,15 +194,14 @@ public:
             if (!existing) {
                 // Only allocate sparse tile if at least one pixel became non-zero.
                 bool any = false;
-                const __m256i vZero = _mm256_setzero_si256();
+                const uint8_t* raw = reinterpret_cast<const uint8_t*>(scratch);
                 for (size_t off = 0; off < sizeof(scratch); off += 32) {
-                    const __m256i chunk = _mm256_load_si256(reinterpret_cast<const __m256i*>(scratch + off));
+                    const __m256i chunk = _mm256_load_si256(reinterpret_cast<const __m256i*>(raw + off));
                     if (!_mm256_testz_si256(chunk, chunk)) {
                         any = true;
                         break;
                     }
                 }
-                (void)vZero;
                 if (any) {
                     auto& allocated = grid.ensureTile(job.tx, job.ty);
                     std::memcpy(allocated.data(), scratch, sizeof(scratch));

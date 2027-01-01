@@ -26,7 +26,8 @@ public:
 
     IntRect dab(const Dab &d) override {
         if (!mask_ || !brush_) return {};
-        const DabTexture texture = brush_->dabTexture(d.textureDepth, d.flow);
+        const DabTexture texture =
+            brush_->textureApplyPerPlot ? brush_->dabTexture(d.textureDepth, d.flow) : DabTexture{};
         const float aa = dabAntialias(d.radius, brush_->hardness, brush_->antialias);
         if (tip_) {
             const bool simpleTip = d.aspect >= 0.999f && !d.flipH && !d.flipV && !texture.usesExtendedParams();
@@ -54,7 +55,8 @@ public:
 
     IntRect dabBatch(const Dab *dabs, size_t count) override {
         if (!mask_ || !brush_ || !dabs || count == 0) return {};
-        const DabTexture texture = brush_->dabTexture();
+        const DabTexture texture =
+            brush_->textureApplyPerPlot ? brush_->dabTexture() : DabTexture{};
         if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams()) {
             return BrushEngine::dabBatch(dabs, count);
         }

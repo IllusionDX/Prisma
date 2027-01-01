@@ -28,8 +28,8 @@ namespace prisma {
 
 namespace {
 
-constexpr uint32_t kTileWords = (kTileSize * kTileSize) / 4u; // 1024 uint32 words = 4096 bytes
-constexpr uint32_t kTileBytes = kTileSize * kTileSize;        // 4096 bytes
+constexpr uint32_t kTileFloats = kTileSize * kTileSize;                   // 4096 floats
+constexpr uint32_t kTileBytes = kTileFloats * sizeof(float);            // 16384 bytes
 
 template <typename T>
 class ComRef {
@@ -92,7 +92,7 @@ struct TileJob {
 StructuredBuffer<PreparedDab> dabs : register(t0);
 StructuredBuffer<TileJob>     jobs : register(t1);
 StructuredBuffer<uint>        dabIndices : register(t2);
-RWStructuredBuffer<uint>      tileWords : register(u0);
+RWStructuredBuffer<float>     tileCov : register(u0);
 
 cbuffer DispatchConstants : register(b0) {
     uint jobCount;
@@ -101,9 +101,9 @@ cbuffer DispatchConstants : register(b0) {
     uint _pad2;
 };
 
-uint evalDabPixel(PreparedDab d, int px, int py) {
+float evalDabPixel(PreparedDab d, int px, int py) {
     if (px < d.x0 || px >= d.x1 || py < d.y0 || py >= d.y1) {
-        return 0u;
+        return 0.0;
     }
 
     precise float dx = (float(px) + 0.5) - d.x;
@@ -112,7 +112,7 @@ uint evalDabPixel(PreparedDab d, int px, int py) {
     precise float dy2 = dy * dy;
     precise float dist2 = dx2 + dy2;
     if (dist2 >= d.outer2) {
-        return 0u;
+        return 0.0;
     }
 
     precise float val = d.scaleAlpha;
@@ -138,8 +138,7 @@ uint evalDabPixel(PreparedDab d, int px, int py) {
         val = cov * d.scaleAlpha;
     }
 
-    precise float clamped = clamp(val, 0.0, 255.0);
-    return uint(clamped);
+    return clamp(val, 0.0, 1.0);
 }
 
 [numthreads(16, 8, 1)]
@@ -150,19 +149,17 @@ void CSMain(uint3 gid : SV_GroupID, uint3 dtid : SV_DispatchThreadID) {
     }
 
     TileJob job = jobs[jobIdx];
-    uint wordCol = dtid.x; // 0..15 (4 pixels per uint32)
+    uint wordCol = dtid.x; // 0..15 (4 pixels per thread)
     uint localY  = dtid.y; // 0..63
     if (wordCol >= 16u || localY >= 64u) {
         return;
     }
 
-    uint wordOffset = job.tileSlot * 1024u + localY * 16u + wordCol;
-    uint packed = tileWords[wordOffset];
-
-    uint c0 = (packed >>  0u) & 0xFFu;
-    uint c1 = (packed >>  8u) & 0xFFu;
-    uint c2 = (packed >> 16u) & 0xFFu;
-    uint c3 = (packed >> 24u) & 0xFFu;
+    uint baseOff = job.tileSlot * 4096u + localY * 64u + wordCol * 4u;
+    float c0 = tileCov[baseOff + 0u];
+    float c1 = tileCov[baseOff + 1u];
+    float c2 = tileCov[baseOff + 2u];
+    float c3 = tileCov[baseOff + 3u];
 
     int baseX = job.tx * 64 + int(wordCol * 4u);
     int py    = job.ty * 64 + int(localY);
@@ -176,10 +173,10 @@ void CSMain(uint3 gid : SV_GroupID, uint3 dtid : SV_DispatchThreadID) {
         c3 = max(c3, evalDabPixel(d, baseX + 3, py));
     }
 
-    tileWords[wordOffset] = (c0 & 0xFFu) |
-                            ((c1 & 0xFFu) << 8u) |
-                            ((c2 & 0xFFu) << 16u) |
-                            ((c3 & 0xFFu) << 24u);
+    tileCov[baseOff + 0u] = c0;
+    tileCov[baseOff + 1u] = c1;
+    tileCov[baseOff + 2u] = c2;
+    tileCov[baseOff + 3u] = c3;
 }
 )HLSL";
 
@@ -407,7 +404,7 @@ public:
             }
 
             // Upload initial tile coverage for newly allocated slots (zeroes if empty).
-            static const std::array<uint8_t, kTileBytes> kZeroTile{};
+            static const std::array<float, kTileFloats> kZeroTile{};
             for (uint32_t slot : newlyAllocatedSlots) {
                 const TileCoord tc = slotCoords_[slot];
                 const auto* existing = mask.tiles().tile(tc.x, tc.y);
@@ -571,7 +568,7 @@ private:
     bool ensureTilePool(ID3D11Device* d3d, ID3D11DeviceContext* ctx, uint32_t neededSlots) {
         if (tileBuf_ && tileUav_ && tileStaging_ && tileSlotCapacity_ >= neededSlots) return true;
         uint32_t newCap = std::max(std::max(neededSlots, 256u), tileSlotCapacity_ * 2u);
-        const uint32_t totalWords = newCap * kTileWords;
+        const uint32_t totalElements = newCap * kTileFloats;
         const uint32_t totalBytes = newCap * kTileBytes;
 
         D3D11_BUFFER_DESC desc{};
@@ -579,7 +576,7 @@ private:
         desc.Usage = D3D11_USAGE_DEFAULT;
         desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
         desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-        desc.StructureByteStride = sizeof(uint32_t);
+        desc.StructureByteStride = sizeof(float);
 
         ComRef<ID3D11Buffer> newBuf;
         if (FAILED(d3d->CreateBuffer(&desc, nullptr, newBuf.put()))) return false;
@@ -588,7 +585,7 @@ private:
         uavDesc.Format = DXGI_FORMAT_UNKNOWN;
         uavDesc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
         uavDesc.Buffer.FirstElement = 0u;
-        uavDesc.Buffer.NumElements = totalWords;
+        uavDesc.Buffer.NumElements = totalElements;
 
         ComRef<ID3D11UnorderedAccessView> newUav;
         if (FAILED(d3d->CreateUnorderedAccessView(newBuf.get(), &uavDesc, newUav.put()))) return false;

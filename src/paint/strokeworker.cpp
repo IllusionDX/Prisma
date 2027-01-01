@@ -126,7 +126,7 @@ public:
     void flush()
     {
         if (!m_owed) return;
-        const auto sendBatch = [this](std::vector<std::pair<uint64_t, std::vector<uint8_t>>> tiles,
+        const auto sendBatch = [this](std::vector<std::pair<uint64_t, std::vector<float>>> tiles,
                                       bool done) {
             auto batch = std::make_shared<StrokeBatch>();
             batch->serial = m_serial;
@@ -149,10 +149,10 @@ public:
             // The stroke is over: an empty batch that lands nothing and closes the step.
             sendBatch({}, true);
         } else if (m_done || m_owed) {
-            std::vector<std::pair<uint64_t, std::vector<uint8_t>>> tiles;
+            std::vector<std::pair<uint64_t, std::vector<float>>> tiles;
             if (m_mask) {
                 for (uint64_t key : m_pending) {
-                    const TileGrid<1>::Tile* t =
+                    const TileGrid<1, float>::Tile* t =
                         m_mask->tiles().tile(keyTileX(key), keyTileY(key));
                     if (t) tiles.emplace_back(key, *t);
                 }
@@ -191,7 +191,7 @@ private:
     // One entry per build-up dab, copied when the dab lands: the mask it came from is
     // emptied immediately, so a pointer would be empty by the time this is sent.
     struct LiveDab {
-        std::vector<std::pair<uint64_t, std::vector<uint8_t>>> tiles;
+        std::vector<std::pair<uint64_t, std::vector<float>>> tiles;
     };
     std::vector<LiveDab> m_liveDabs;
     bool m_owed = false, m_done = false, m_finished = false;

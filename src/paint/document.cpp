@@ -48,14 +48,15 @@ TileState captureTile(PixelBuffer& pixels, uint64_t key) {
 // The commit's one depth-dependent step: the interface's 8-bit color goes into
 // the layer's own channels. The coverage stays 8 bits at every depth, because it
 // says how much of a pixel the stroke covers rather than what color it is.
-void applyCoverageToBuffer(PixelBuffer& pixels, const TileGrid<1>& coverage, uint32_t color,
+template <typename MaskT>
+void applyCoverageToBuffer(PixelBuffer& pixels, const TileGrid<1, MaskT>& coverage, uint32_t color,
                            bool erase, const float* inks, BlendMode blend, bool alphaLock = false) {
     if (!alphaLock) {
         std::visit(
             [&](auto& grid) {
                 using Grid = std::decay_t<decltype(grid)>;
-                applyCoverage<Grid::kChannels, typename Grid::Channel>(grid, coverage, color, erase,
-                                                                       inks, blend);
+                applyCoverage<Grid::kChannels, typename Grid::Channel, MaskT>(
+                    grid, coverage, color, erase, inks, blend);
             },
             pixels.data());
         return;
@@ -79,15 +80,19 @@ void applyCoverageToBuffer(PixelBuffer& pixels, const TileGrid<1>& coverage, uin
                 const int ty = keyTileY(entry.first);
                 auto* dstTile = grid.tile(tx, ty);
                 if (!dstTile) continue;
-                const uint8_t* cov = entry.second.data();
+                const MaskT* cov = entry.second.data();
                 T* dst = dstTile->data();
                 for (int i = 0; i < kTileSize * kTileSize; ++i) {
-                    const uint8_t cb = cov[i];
-                    if (cb == 0u) continue;
+                    float cVal = 0.0f;
+                    if constexpr (std::is_same_v<MaskT, float>)
+                        cVal = cov[i];
+                    else
+                        cVal = static_cast<float>(cov[i]) / 255.0f;
+                    if (cVal <= 0.0f) continue;
                     T* dp = dst + static_cast<size_t>(i) * BPP;
                     const float da = ChannelOps<T>::toFloat(dp[C]);
                     if (da <= 1e-6f) continue; // locked transparent pixel
-                    const float sa = (static_cast<float>(cb) / 255.0f) * colorAlpha;
+                    const float sa = cVal * colorAlpha;
                     float dCol[C] = {};
                     for (int c = 0; c < C; ++c) dCol[c] = ChannelOps<T>::toFloat(dp[c]);
                     if constexpr (C == 3) {
@@ -941,13 +946,24 @@ void Document::clearLayer(int layerIndex) {
 // has to put back, and taking it twice would put back a half-painted tile.
 void Document::applyMask(int layerIndex, const TileGrid<1>& coverage, uint32_t color, bool erase,
                          const float* inks, BlendMode blend) {
+    applyMaskImpl(layerIndex, coverage, color, erase, inks, blend);
+}
+
+void Document::applyMask(int layerIndex, const TileGrid<1, float>& coverage, uint32_t color,
+                         bool erase, const float* inks, BlendMode blend) {
+    applyMaskImpl(layerIndex, coverage, color, erase, inks, blend);
+}
+
+template <typename MaskT>
+void Document::applyMaskImpl(int layerIndex, const TileGrid<1, MaskT>& coverage, uint32_t color,
+                             bool erase, const float* inks, BlendMode blend) {
     if (layerIndex < 0 || layerIndex >= count()) return;
     if (isLayerEffectivelyLocked(layerIndex)) return;
     syncGpuLayerToHost(layerIndex);
     Layer& target = layers_[layerIndex];
 
-    TileGrid<1> clippedCoverage;
-    const TileGrid<1>* effectiveCoverage = &coverage;
+    TileGrid<1, MaskT> clippedCoverage;
+    const TileGrid<1, MaskT>* effectiveCoverage = &coverage;
     if (hasSelection_) {
         clippedCoverage.resize(width_, height_);
         for (const auto& entry : coverage.tiles()) {
@@ -955,20 +971,30 @@ void Document::applyMask(int layerIndex, const TileGrid<1>& coverage, uint32_t c
             const int ty = keyTileY(entry.first);
             const auto* selTile = selectionMask_.tile(tx, ty);
             if (!selTile) continue;
-            const uint8_t* src = entry.second.data();
+            const MaskT* src = entry.second.data();
             const uint8_t* sel = selTile->data();
             bool any = false;
             for (int i = 0; i < kTileSize * kTileSize; ++i) {
-                if (src[i] != 0u && sel[i] != 0u) {
-                    any = true;
-                    break;
+                if constexpr (std::is_same_v<MaskT, float>) {
+                    if (src[i] > 0.0f && sel[i] != 0u) {
+                        any = true;
+                        break;
+                    }
+                } else {
+                    if (src[i] != 0u && sel[i] != 0u) {
+                        any = true;
+                        break;
+                    }
                 }
             }
             if (!any) continue;
             auto& dstTile = clippedCoverage.ensureTile(tx, ty);
-            uint8_t* dst = dstTile.data();
+            MaskT* dst = dstTile.data();
             for (int i = 0; i < kTileSize * kTileSize; ++i) {
-                dst[i] = static_cast<uint8_t>((uint32_t(src[i]) * sel[i] + 127u) / 255u);
+                if constexpr (std::is_same_v<MaskT, float>)
+                    dst[i] = src[i] * (float(sel[i]) / 255.0f);
+                else
+                    dst[i] = static_cast<uint8_t>((uint32_t(src[i]) * sel[i] + 127u) / 255u);
             }
         }
         if (clippedCoverage.tiles().empty()) return;
@@ -1028,12 +1054,16 @@ void Document::applyMask(int layerIndex, const TileGrid<1>& coverage, uint32_t c
                         std::fill(dstTile.begin(), dstTile.end(), defSample);
                     }
 
-                    const uint8_t* covData = entry.second.data();
+                    const MaskT* covData = entry.second.data();
                     MT* dstData = dstTile.data();
                     for (int i = 0; i < kTileSize * kTileSize; ++i) {
-                        const uint8_t cByte = covData[i];
-                        if (cByte == 0u) continue;
-                        const float eff = (static_cast<float>(cByte) / 255.0f) * strength;
+                        float cVal = 0.0f;
+                        if constexpr (std::is_same_v<MaskT, float>)
+                            cVal = covData[i];
+                        else
+                            cVal = static_cast<float>(covData[i]) / 255.0f;
+                        if (cVal <= 0.0f) continue;
+                        const float eff = cVal * strength;
                         const float cur = ChannelOps<MT>::toFloat(dstData[i]);
                         const float next = std::clamp(cur * (1.0f - eff) + targetVal * eff, 0.0f, 1.0f);
                         dstData[i] = ChannelOps<MT>::fromFloat(next);
@@ -1905,7 +1935,7 @@ void Document::recompositeTileToPtr(const TileCoord& c,
     }
 
     struct ResolvedPreview {
-        const uint8_t* mask = nullptr;
+        const float* mask = nullptr;
         T ink[BPP - 1];
         float alpha = 0.0f;
         float luma = 1.0f;
@@ -1926,7 +1956,7 @@ void Document::recompositeTileToPtr(const TileCoord& c,
             const float pg = static_cast<float>((shown.color >> 8) & 0xFFu) / 255.0f;
             const float pb = static_cast<float>((shown.color >> 16) & 0xFFu) / 255.0f;
             r.luma = 0.299f * pr + 0.587f * pg + 0.114f * pb;
-            if (const TileGrid<1>::Tile* m = shown.mask->tiles().tile(c.x, c.y))
+            if (const TileGrid<1, float>::Tile* m = shown.mask->tiles().tile(c.x, c.y))
                 r.mask = m->data();
             ++resolvedCount;
         }
@@ -1959,11 +1989,10 @@ void Document::recompositeTileToPtr(const TileCoord& c,
                 for (int i = 0; i < resolvedCount; ++i) {
                     const ResolvedPreview& r = resolved[i];
                     if (r.layer != li || !r.mask) continue;
-                    uint8_t m = r.mask[rowOffset + pxi];
+                    float cov = r.mask[rowOffset + pxi];
                     if (hasSelection_) {
-                        m = selTileData ? static_cast<uint8_t>((uint32_t(m) * selTileData[rowOffset + pxi] + 127u) / 255u) : 0u;
+                        cov *= selTileData ? (float(selTileData[rowOffset + pxi]) / 255.0f) : 0.0f;
                     }
-                    const float cov = m / 255.0f;
                     if (cov <= 0.0f) continue;
                     if (editMaskNow) {
                         if (l.maskEnabled) {
@@ -3122,7 +3151,7 @@ void Document::commitLiveColour(int layerIndex, const StrokeMask& mask,
     if (target.kind == LayerKind::Correction) return;
     if (target.hasMask && target.editingMask) return;
 
-    const TileGrid<1>& coverage = mask.tiles();
+    const TileGrid<1, float>& coverage = mask.tiles();
     std::vector<uint64_t> dirty;
     dirty.reserve(coverage.tiles().size());
     for (const auto& entry : coverage.tiles()) {

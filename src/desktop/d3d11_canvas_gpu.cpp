@@ -31,6 +31,7 @@ namespace {
 constexpr uint32_t kInvalidSlot = 0xFFFFFFFFu;
 constexpr uint32_t kColorTileUints = static_cast<uint32_t>(prisma::kTileSize * prisma::kTileSize);       // 4096 uints = 16 KB
 constexpr uint32_t kMaskTileUints = static_cast<uint32_t>((prisma::kTileSize * prisma::kTileSize) / 4);  // 1024 uints = 4 KB
+constexpr uint32_t kPreviewMaskTileFloats = static_cast<uint32_t>(prisma::kTileSize * prisma::kTileSize); // 4096 floats = 16 KB
 constexpr uint32_t kMaxDispatchZ = 65535u;
 
 struct alignas(16) GpuLayerDesc {
@@ -141,7 +142,7 @@ StructuredBuffer<uint>        tileColorSlots : register(t3);
 StructuredBuffer<uint>        tileMaskSlots  : register(t4);
 StructuredBuffer<uint>        colorPool      : register(t5);
 StructuredBuffer<uint>        maskPool       : register(t6);
-StructuredBuffer<uint>        previewMasks   : register(t7);
+StructuredBuffer<float>       previewMasks   : register(t7);
 StructuredBuffer<uint>        selMasks       : register(t8);
 
 RWTexture2D<unorm float4>     outCanvas      : register(u0);
@@ -488,7 +489,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 dtid : SV_DispatchThreadID) {
                     ? unpackRgba8(colorPool[cSlot * 4096u + pixelIdx])
                     : float4(0.0, 0.0, 0.0, 0.0);
                 if (hasPreview && job.previewMaskSlot != kInvalidSlot) {
-                    float cov = readPackedByte(previewMasks, job.previewMaskSlot, pixelIdx);
+                    float cov = previewMasks[job.previewMaskSlot * 4096u + pixelIdx];
                     if (hasSelection != 0u) {
                         float sel = (job.selMaskSlot != kInvalidSlot)
                             ? readPackedByte(selMasks, job.selMaskSlot, pixelIdx)
@@ -852,7 +853,7 @@ struct D3D11CanvasGpu::Impl {
     std::vector<GpuTileJob> hostJobs;
     std::vector<uint32_t> hostColorSlots;
     std::vector<uint32_t> hostMaskSlots;
-    std::vector<uint32_t> hostPreviewMasks;
+    std::vector<float> hostPreviewMasks;
     std::vector<uint32_t> hostSelMasks;
     std::vector<uint8_t> batchUploadScratch;
 
@@ -1326,10 +1327,10 @@ bool D3D11CanvasGpu::sync_composite(prismaui::GpuContext& gpu, prisma::Document&
 
         if (preview && preview->mask) {
             if (const auto* pm = preview->mask->tiles().tile(c.x, c.y)) {
-                job.previewMaskSlot = static_cast<uint32_t>(impl_->hostPreviewMasks.size() / kMaskTileUints);
+                job.previewMaskSlot = static_cast<uint32_t>(impl_->hostPreviewMasks.size() / kPreviewMaskTileFloats);
                 const size_t base = impl_->hostPreviewMasks.size();
-                impl_->hostPreviewMasks.resize(base + kMaskTileUints);
-                std::memcpy(impl_->hostPreviewMasks.data() + base, pm->data(), kMaskTileUints * 4u);
+                impl_->hostPreviewMasks.resize(base + kPreviewMaskTileFloats);
+                std::memcpy(impl_->hostPreviewMasks.data() + base, pm->data(), kPreviewMaskTileFloats * sizeof(float));
             }
             if (selGrid) {
                 if (const auto* sm = selGrid->tile(c.x, c.y)) {
@@ -1425,9 +1426,10 @@ bool D3D11CanvasGpu::sync_composite(prismaui::GpuContext& gpu, prisma::Document&
             static_cast<uint32_t>(impl_->hostMaskSlots.size()), sizeof(uint32_t))) {
         return false;
     }
+    const float dummyPreview = 0.0f;
     if (!impl_->previewMasksBuf.ensure_and_upload(
-            dev, ctx, impl_->hostPreviewMasks.empty() ? &dummySlot : impl_->hostPreviewMasks.data(),
-            static_cast<uint32_t>(impl_->hostPreviewMasks.size()), sizeof(uint32_t))) {
+            dev, ctx, impl_->hostPreviewMasks.empty() ? &dummyPreview : impl_->hostPreviewMasks.data(),
+            static_cast<uint32_t>(impl_->hostPreviewMasks.size()), sizeof(float))) {
         return false;
     }
     if (!impl_->selMasksBuf.ensure_and_upload(

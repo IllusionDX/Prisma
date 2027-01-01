@@ -44,9 +44,9 @@ layout(set = 0, binding = 3, std430) readonly buffer LayerTilePool {
     uint layerTiles[];
 };
 
-// Shared DEVICE_LOCAL VRAM stroke mask pool written by round_dab.comp (1024 uints / tile).
+// Shared DEVICE_LOCAL VRAM stroke mask pool written by round_dab.comp (4096 floats / tile).
 layout(set = 0, binding = 4, std430) readonly buffer StrokeMaskPool {
-    uint strokeMaskWords[];
+    float strokeMaskCov[];
 };
 
 // DEVICE_LOCAL VRAM pool of composited 64x64 RGBA8 output tiles (4096 packed RGBA8 uints / tile).
@@ -349,11 +349,8 @@ vec4 readLayerWithPreview(uint li, uint tileSlot, uint pixelOffset, uint maskSlo
 
     LayerDesc ld = layers[li];
     if (ld.hasPreview != 0u && maskSlot != 0xFFFFFFFFu) {
-        uint wordIdx = maskSlot * 1024u + ly * 16u + (lx >> 2u);
-        uint shift = (lx & 3u) * 8u;
-        uint covByte = (strokeMaskWords[wordIdx] >> shift) & 0xFFu;
-        if (covByte > 0u) {
-            float cov = float(covByte) * (1.0 / 255.0);
+        float cov = strokeMaskCov[maskSlot * 4096u + ly * 64u + lx];
+        if (cov > 0.0) {
             if (ld.previewErase != 0u) {
                 px.a = floor(clamp(px.a * 255.0 * (1.0 - cov), 0.0, 255.0)) * (1.0 / 255.0);
             } else {

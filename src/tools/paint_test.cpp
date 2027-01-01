@@ -475,8 +475,13 @@ int main() {
         std::unique_ptr<BrushEngine> engine = EngineRegistry::create(EngineRegistry::defaultId());
         engine->begin(StrokeContext{doc, mask, brush});
         const IntRect painted = engine->dab(Dab{32.0f, 32.0f, 8.0f, 1.0f});
-        check(!painted.empty() && mask.coverage(32, 32) > 0,
+        check(!painted.empty() && mask.coverage(32, 32) > 0.0f,
               "a dab deposits coverage and reports the rect it changed");
+        StrokeMask fine;
+        fine.reset(64, 64);
+        fine.stamp(32.0f, 32.0f, 8.0f, 1.0f, 0.001f, 0.0f);
+        check(fine.coverage(32, 32) > 0.0009f && fine.coverage(32, 32) < 0.0011f,
+              "sub-1/255 float coverage is preserved without rounding to zero");
         const IntRect nothing = engine->dab(Dab{32.0f, 32.0f, 8.0f, 0.0f});
         check(nothing.empty(), "a dab with no flow leaves nothing");
         engine->end();
@@ -2558,12 +2563,12 @@ int main() {
         turned.reset(128, 128);
         upright.stampTip(64.0f, 64.0f, 32.0f, alpha.data(), w, h, 1.0f, 0.0f);
         turned.stampTip(64.0f, 64.0f, 32.0f, alpha.data(), w, h, 1.0f, 3.14159265f);
-        std::printf("     tip coverage left/right: upright %d/%d, turned %d/%d\n",
-                    upright.coverage(48, 64), upright.coverage(80, 64), turned.coverage(48, 64),
-                    turned.coverage(80, 64));
-        check(upright.coverage(48, 64) > 200 && upright.coverage(80, 64) == 0,
+        std::printf("     tip coverage left/right: upright %.3f/%.3f, turned %.3f/%.3f\n",
+                    double(upright.coverage(48, 64)), double(upright.coverage(80, 64)),
+                    double(turned.coverage(48, 64)), double(turned.coverage(80, 64)));
+        check(upright.coverage(48, 64) > 0.78f && upright.coverage(80, 64) == 0.0f,
               "a bitmap tip stamps on its own side");
-        check(turned.coverage(48, 64) == 0 && turned.coverage(80, 64) > 200,
+        check(turned.coverage(48, 64) == 0.0f && turned.coverage(80, 64) > 0.78f,
               "and half a turn puts it on the other side");
     }
 
@@ -2756,6 +2761,7 @@ int main() {
             p.brush.textureScale = 1.0f;
             p.brush.textureDepth = 0.65f;
             p.brush.textureMode = TextureBlendMode::Outline;
+            p.brush.textureApplyPerPlot = true;
             p.begin(doc, 32.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
             p.end();
             doc.recomposite();
@@ -2766,6 +2772,38 @@ int main() {
         std::printf("     outline flow-scaled dab: clear %d full %d\n", clear, full);
         check(clear >= 200 && clear <= 218, "outline at clear texel boosts cov * flow");
         check(full >= 38 && full <= 52, "outline at full texel cuts cov * flow in the core");
+    }
+
+    // ---- post-stroke texture (textureApplyPerPlot = false) on wet-mix strokes ----
+    {
+        const auto wetStroke = [](bool perPlot, uint8_t texLevel) {
+            Document doc;
+            doc.reset(64, 64);
+            Painter p;
+            p.brush.size = 30.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.flow = 0.5f;
+            p.brush.opacity = 1.0f;
+            p.brush.colorMixing = true;
+            p.brush.colorMixingMode = 0;
+            p.brush.amountOfPaint = 1.0f;
+            p.brush.densityOfPaint = 1.0f;
+            p.brush.texture.width = 4;
+            p.brush.texture.height = 4;
+            p.brush.texture.level.assign(16, texLevel);
+            p.brush.textureScale = 1.0f;
+            p.brush.textureDepth = 0.5f;
+            p.brush.textureMode = TextureBlendMode::Multiply;
+            p.brush.textureApplyPerPlot = perPlot;
+            p.begin(doc, 32.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.end();
+            doc.recomposite();
+            return alphaAt(doc, 32, 32);
+        };
+        const int postA = wetStroke(false, 128); // density=0.5, tex=0.5 -> ~0.75 of wet alpha (~96)
+        const int plainA = wetStroke(false, 0);
+        check(postA < plainA && postA > 0,
+              "post-stroke texture modulates wet-mix strokes once at finish");
     }
 
     // ---- wide flat AA ellipse uses banded outer/inner quadratics ----
@@ -2846,7 +2884,8 @@ int main() {
             int worst = 0;
             for (int y = 0; y < 64; ++y)
                 for (int x = 0; x < 64; ++x)
-                    worst = std::max(worst, std::abs(int(ref.coverage(x, y)) - int(got.coverage(x, y))));
+                    worst = std::max(worst, std::abs(int(ref.coverage(x, y) * 255.0f) -
+                                                     int(got.coverage(x, y) * 255.0f)));
             check(worst <= 1, "the batch evaluator matches the reference stamp on a soft dab");
         }
     }
@@ -3295,7 +3334,7 @@ int main() {
                 const float dx = x + 0.5f - cx;
                 const float dy = y + 0.5f - cy;
                 if (dx * dx + dy * dy > 15.0f * 15.0f) continue;
-                const int c = mask.coverage(x, y);
+                const int c = int(std::lround(mask.coverage(x, y) * 255.0f));
                 if (c != 255) {
                     ++bad;
                     worst = std::min(worst, c);
@@ -3359,7 +3398,7 @@ int main() {
         int worst = 255;
         for (int x = 60; x <= 440; ++x) {
             for (int dy = -15; dy <= 15; ++dy) {
-                const int c = mask.coverage(x, 256 + dy);
+                const int c = int(std::lround(mask.coverage(x, 256 + dy) * 255.0f));
                 if (c != 255) {
                     ++bad;
                     worst = std::min(worst, c);
@@ -3481,7 +3520,7 @@ int main() {
             uint64_t h = 14695981039346656037ull;
             for (int y = 0; y < m.height(); ++y) {
                 for (int x = 0; x < m.width(); ++x) {
-                    h ^= uint64_t(m.coverage(x, y));
+                    h ^= uint64_t(std::lround(m.coverage(x, y) * 255.0f));
                     h *= 1099511628211ull;
                 }
             }
@@ -3495,7 +3534,8 @@ int main() {
             sumDiff = 0.0;
             for (int y = 0; y < ref.height(); ++y) {
                 for (int x = 0; x < ref.width(); ++x) {
-                    const int d = std::abs(int(ref.coverage(x, y)) - int(got.coverage(x, y)));
+                    const int d = std::abs(int(std::lround(ref.coverage(x, y) * 255.0f)) -
+                                           int(std::lround(got.coverage(x, y) * 255.0f)));
                     if (d > 0) {
                         ++diffPixels;
                         sumDiff += double(d);

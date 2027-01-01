@@ -158,7 +158,7 @@ private:
 // when the owning backend/document is destroyed.
 class VulkanStrokePoolImpl final : public VulkanStrokePool {
 public:
-    static constexpr VkDeviceSize kTileBytes = kTileSize * kTileSize;
+    static constexpr VkDeviceSize kTileBytes = kTileSize * kTileSize * sizeof(float);
 
     VulkanStrokePoolImpl() = default;
 
@@ -190,7 +190,7 @@ public:
     bool dispatchRoundDabs(const PreparedDab* dabs, size_t dabCount,
                            std::vector<TileJob>& jobs,
                            const std::vector<uint32_t>& dabIndices,
-                           TileGrid<1>& grid,
+                           TileGrid<1, float>& grid,
                            bool residentMode,
                            bool& didReadback) {
         didReadback = false;
@@ -222,7 +222,7 @@ public:
         // so both live GPU preview and GPU-resident stroke commit include 100% of the stroke.
         if (residentMode && prevSlotCount == 0 && !grid.empty()) {
             for (const auto& entry : grid.tiles()) {
-                if (TileGrid<1>::tileIsZero(entry.second)) continue;
+                if (TileGrid<1, float>::tileIsZero(entry.second)) continue;
                 const uint64_t key = entry.first;
                 const uint32_t slot = static_cast<uint32_t>(slotCoords_.size());
                 slotByTileKey_.emplace(key, slot);
@@ -242,7 +242,7 @@ public:
             if (inserted) {
                 slotCoords_.push_back(TileCoord{job.tx, job.ty});
                 slotDirtyFlag_.push_back(0u);
-                if (const TileGrid<1>::Tile* existing = grid.tile(job.tx, job.ty)) {
+                if (const TileGrid<1, float>::Tile* existing = grid.tile(job.tx, job.ty)) {
                     newUploadSlots_.push_back({slot, existing->data()});
                 } else {
                     newZeroSlots_.push_back(slot);
@@ -395,7 +395,7 @@ public:
         return true;
     }
 
-    bool syncDirtySlotsToHost(TileGrid<1>& grid) {
+    bool syncDirtySlotsToHost(TileGrid<1, float>& grid) {
         auto& dev = VulkanComputeDevice::instance();
         std::lock_guard<std::mutex> lock(dev.mutex());
         if (bufTilesDevice_.buffer == VK_NULL_HANDLE || dirtySlots_.empty()) return false;
@@ -454,7 +454,7 @@ public:
         return true;
     }
 
-    bool endStroke(TileGrid<1>& grid) {
+    bool endStroke(TileGrid<1, float>& grid) {
         const bool synced = syncDirtySlotsToHost(grid);
         discardStroke();
         return synced;
@@ -493,7 +493,7 @@ public:
 private:
     struct PendingUpload {
         uint32_t slot = 0;
-        const uint8_t* hostPtr = nullptr;
+        const float* hostPtr = nullptr;
     };
 
     bool ensureDescriptorSetLocked(VulkanComputeDevice& dev, const VulkanStrokeShader& shader) {
@@ -546,15 +546,16 @@ private:
         descriptorsBound_ = true;
     }
 
-    void copyStagingToGridLocked(TileGrid<1>& grid) {
-        const auto* words = static_cast<const uint32_t*>(bufTileStaging_.mapped);
+    void copyStagingToGridLocked(TileGrid<1, float>& grid) {
+        const auto* vals = static_cast<const float*>(bufTileStaging_.mapped);
+        constexpr size_t kTileFloats = static_cast<size_t>(kTileSize) * kTileSize;
         for (size_t i = 0; i < dirtySlots_.size(); ++i) {
             const uint32_t slot = dirtySlots_[i];
             slotDirtyFlag_[slot] = 0u;
-            const uint32_t* src = words + i * 1024u;
+            const float* src = vals + i * kTileFloats;
             bool any = false;
-            for (size_t w = 0; w < 1024u; ++w) {
-                if (src[w] != 0u) {
+            for (size_t w = 0; w < kTileFloats; ++w) {
+                if (src[w] != 0.0f) {
                     any = true;
                     break;
                 }
@@ -655,7 +656,7 @@ public:
         const auto& indices = binner_.dabIndices();
         if (mutableJobs_.empty()) return dirty;
 
-        TileGrid<1>& grid = mask.mutableTiles();
+        TileGrid<1, float>& grid = mask.mutableTiles();
         grid.include(dirty.x0, dirty.y0);
         grid.include(dirty.x1 - 1, dirty.y1 - 1);
 

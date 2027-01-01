@@ -320,7 +320,7 @@ std::string textureMaterialName(const std::vector<uint8_t> &blob)
         }
         return text;
     };
-    const std::string needle = "data:material_";
+    const std::string needle = "data:material";
     std::string text = decode(true);
     if (text.find(needle) == std::string::npos) text = decode(false);
     const size_t at = text.find(needle);

@@ -13,11 +13,11 @@ namespace prisma {
 
 namespace {
 
-inline uint8_t evalDabPixelStrict(const PreparedDab& d, int px, int py, const DabTexture& texture) {
+inline float evalDabPixelStrict(const PreparedDab& d, int px, int py, const DabTexture& texture) {
     const float dx = (float(px) + 0.5f) - d.x;
     const float dy = (float(py) + 0.5f) - d.y;
     const float dist2 = dx * dx + dy * dy;
-    if (dist2 >= d.outer2) return 0u;
+    if (dist2 >= d.outer2) return 0.0f;
 
     float val = d.scaleAlpha;
     if (dist2 > d.inner2) {
@@ -38,7 +38,7 @@ inline uint8_t evalDabPixelStrict(const PreparedDab& d, int px, int py, const Da
     }
 
     if (texture.active()) val *= texture.scaleCoverage(float(px) + 0.5f, float(py) + 0.5f);
-    return static_cast<uint8_t>(std::clamp(val, 0.0f, 255.0f));
+    return std::clamp(val, 0.0f, 1.0f);
 }
 
 class ScalarRasterBackend final : public BrushRasterBackend {
@@ -53,7 +53,7 @@ public:
         if (!mask.valid() || !dabs || count == 0) return dirty;
 
         const auto t0 = std::chrono::steady_clock::now();
-        TileGrid<1>& grid = mask.mutableTiles();
+        TileGrid<1, float>& grid = mask.mutableTiles();
         uint64_t touchedTiles = 0;
 
         for (size_t i = 0; i < count; ++i) {
@@ -77,17 +77,17 @@ public:
                     const int col1 = std::min(d.x1, (tx + 1) * kTileSize);
                     ++touchedTiles;
 
-                    uint8_t* data = nullptr;
-                    if (TileGrid<1>::Tile* existing = grid.tile(tx, ty))
+                    float* data = nullptr;
+                    if (TileGrid<1, float>::Tile* existing = grid.tile(tx, ty))
                         data = existing->data();
 
                     for (int py = row0; py < row1; ++py) {
                         const size_t rowOff = static_cast<size_t>(py & kTileMask) * kTileSize;
                         for (int pxi = col0; pxi < col1; ++pxi) {
-                            const uint8_t v = evalDabPixelStrict(d, pxi, py, texture);
-                            if (v == 0u) continue;
+                            const float v = evalDabPixelStrict(d, pxi, py, texture);
+                            if (v <= 0.0f) continue;
                             const size_t o = rowOff + static_cast<size_t>(pxi & kTileMask);
-                            const uint8_t cur = data ? data[o] : 0u;
+                            const float cur = data ? data[o] : 0.0f;
                             if (v > cur) {
                                 if (!data) data = grid.ensureTile(tx, ty).data();
                                 data[o] = v;
