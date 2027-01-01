@@ -1068,10 +1068,22 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
             out.texture.width = img.width;
             out.texture.height = img.height;
             out.texture.level.resize(static_cast<size_t>(img.width) * static_cast<size_t>(img.height));
+            // A material layer keeps a monochrome pattern in its alpha with a flat colour (the
+            // paper grain of a .sut material is stored that way); a picture-like texture carries
+            // it in the colour itself and stays opaque. Take whichever varies.
+            uint8_t lumaLo = 255u, lumaHi = 0u;
             for (int i = 0; i < img.width * img.height; ++i) {
                 const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
                 const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
-                out.texture.level[static_cast<size_t>(i)] = static_cast<uint8_t>(255u - luma);
+                lumaLo = std::min(lumaLo, luma);
+                lumaHi = std::max(lumaHi, luma);
+            }
+            const bool alphaPattern = img.alpha && lumaHi == lumaLo;
+            for (int i = 0; i < img.width * img.height; ++i) {
+                const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
+                const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
+                const uint8_t pattern = alphaPattern ? p[3] : luma;
+                out.texture.level[static_cast<size_t>(i)] = static_cast<uint8_t>(255u - pattern);
             }
             if (out.texture.valid()) out.texture_id = "custom:sut";
         }
