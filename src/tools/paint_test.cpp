@@ -5897,6 +5897,91 @@ int main() {
         std::remove(junkPath.c_str());
     }
 
+    // ---- multi-tip pattern ordering, flip modes, ribbon spacing, and mipmap filtering ----
+    {
+        // High-frequency 64x64 checkerboard tip shrunk to 8px radius -> smooth average (~0.5)
+        TipMask checker;
+        checker.width = 64;
+        checker.height = 64;
+        checker.alpha.resize(64 * 64);
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 64; ++x)
+                checker.alpha[size_t(y) * 64 + size_t(x)] = ((x ^ y) & 1) ? 255u : 0u;
+        StrokeMask m;
+        m.reset(64, 64);
+        m.stampTip(32.0f, 32.0f, 8.0f, checker, 1.0f);
+        const float mid = m.coverage(32, 32);
+        check(mid > 0.35f && mid < 0.65f,
+              "mipmap-filtered stampTip averages a shrunk checkerboard instead of aliasing");
+
+        // Multi-tip cycling: Repeat (0), Reverse (1), NoRepeat (2), Once (4)
+        TipMask tA, tB, tC;
+        for (TipMask *t : {&tA, &tB, &tC}) {
+            t->width = 8;
+            t->height = 8;
+            t->alpha.assign(64, 0u);
+        }
+        std::fill(tA.alpha.begin(), tA.alpha.end(), 64u);
+        std::fill(tB.alpha.begin(), tB.alpha.end(), 128u);
+        std::fill(tC.alpha.begin(), tC.alpha.end(), 255u);
+
+        const auto runOrder = [&](int order, int dabs) {
+            Document doc;
+            doc.reset(256, 64);
+            Painter p;
+            p.brush.size = 8.0f;
+            p.brush.spacing = 2.0f;
+            p.brush.flow = 1.0f;
+            p.brush.opacity = 1.0f;
+            p.brush.antialias = 0;
+            p.brush.patternOrder = order;
+            p.tips = {tA, tB, tC};
+            p.begin(doc, 16.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            for (int i = 1; i < dabs; ++i)
+                p.move(16.0f + float(i * 16), 32.0f, 1.0f, float(i) * 10.0f);
+            p.end();
+            doc.recomposite();
+            std::vector<int> alphas;
+            for (int i = 0; i < dabs; ++i) alphas.push_back(alphaAt(doc, 16 + i * 16, 32));
+            return alphas;
+        };
+        const auto rep = runOrder(0, 4);
+        check(rep[0] > 50 && rep[0] < 80 && rep[1] > 115 && rep[1] < 140 && rep[2] > 240 &&
+                  rep[3] > 50 && rep[3] < 80,
+              "multi-tip Repeat order cycles through all tips");
+        const auto rev = runOrder(1, 5);
+        check(rev[0] < 80 && rev[1] > 115 && rev[2] > 240 && rev[3] > 115 && rev[3] < 140 &&
+                  rev[4] < 80,
+              "multi-tip Reverse order ping-pongs cleanly");
+        const auto noRep = runOrder(2, 4);
+        check(noRep[2] > 240 && noRep[3] > 240,
+              "multi-tip NoRepeat order clamps to the last tip");
+        const auto once = runOrder(4, 4);
+        check(once[2] > 240 && once[3] == 0,
+              "multi-tip Once order stops after the last tip");
+
+        // Ribbon mode ties dab spacing to the tip's scaled length along the stroke
+        TipMask wideTip;
+        wideTip.width = 64;
+        wideTip.height = 16;
+        wideTip.alpha.assign(64 * 16, 255u);
+        Document docRib;
+        docRib.reset(256, 64);
+        Painter pr;
+        pr.brush.size = 40.0f;
+        pr.brush.spacing = 0.05f;
+        pr.brush.ribbon = true;
+        pr.brush.antialias = 0;
+        pr.tip = wideTip;
+        pr.begin(docRib, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        for (int i = 1; i <= 10; ++i)
+            pr.move(20.0f + float(i * 16), 32.0f, 1.0f, float(i) * 10.0f);
+        pr.end();
+        docRib.recomposite();
+        check(alphaAt(docRib, 100, 32) > 200,
+              "ribbon mode steps continuously along the stroke");
+    }
+
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "PASS" : "FAILED", g_failures,
                 g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;

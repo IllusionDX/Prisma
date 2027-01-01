@@ -70,8 +70,10 @@ struct Brush {
     bool atLeastOnePixel = false;
     float thickness = 1.0f;        // 0.05..1.0 aspect ratio (1.0 = round)
     int thicknessDirection = 0;    // 0 = horizontal squeeze, 1 = vertical squeeze
-    int flipHorizontal = 0;        // 0 = Off, 1 = Random, 2 = Reverse (alternating)
-    int flipVertical = 0;          // 0 = Off, 1 = Random, 2 = Reverse (alternating)
+    int flipHorizontal = 0;        // 0 = Off, 1 = Random, 2 = Alternate, 3 = Always
+    int flipVertical = 0;          // 0 = Off, 1 = Random, 2 = Alternate, 3 = Always
+    int patternOrder = 0;          // 0 = Repeat, 1 = Reverse, 2 = NoRepeat, 3 = Random, 4 = Once
+    bool ribbon = false;           // Continuous tip-length spacing aligned with stroke tangent
     bool adjustDensityByGap = false;
 
     // Color Jitter (per-dab and per-stroke HSL + sub-color mixing)

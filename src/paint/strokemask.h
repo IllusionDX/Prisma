@@ -4,6 +4,7 @@
 #include "paint/blend.h"
 #include "paint/intrect.h"
 #include "paint/texturemask.h"
+#include "paint/tipmask.h"
 #include "paint/tilegrid.h"
 
 #include <algorithm>
@@ -46,6 +47,11 @@ public:
     // bilinearly, scaled so the tip's width spans `radius` pixels each way from the
     // center. Returns the rect it changed.
     IntRect stampTip(float x, float y, float radius, const uint8_t* alpha, int tipW, int tipH,
+                     float flow, float angle = 0.0f, const DabTexture& texture = {},
+                     float aspect = 1.0f, bool flipH = false, bool flipV = false);
+
+    // Same as stampTip above, using trilinear mipmap filtering when downscaling `tip`.
+    IntRect stampTip(float x, float y, float radius, const TipMask& tip,
                      float flow, float angle = 0.0f, const DabTexture& texture = {},
                      float aspect = 1.0f, bool flipH = false, bool flipV = false);
 

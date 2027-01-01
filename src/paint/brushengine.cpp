@@ -21,6 +21,8 @@ public:
         mask_ = &context.mask;
         brush_ = &context.brush;
         tip_ = context.tip && context.tip->valid() ? context.tip : nullptr;
+        tips_ = (context.tips && !context.tips->empty()) ? context.tips : nullptr;
+        if (!tip_ && tips_ && (*tips_)[0].valid()) tip_ = &(*tips_)[0];
         raster_ = context.raster;
     }
 
@@ -29,13 +31,14 @@ public:
         const DabTexture texture =
             brush_->textureApplyPerPlot ? brush_->dabTexture(d.textureDepth, d.flow) : DabTexture{};
         const float aa = dabAntialias(d.radius, brush_->hardness, brush_->antialias);
-        if (tip_) {
-            const bool simpleTip = d.aspect >= 0.999f && !d.flipH && !d.flipV && !texture.usesExtendedParams();
-            if (raster_ && simpleTip)
-                return raster_->stampTip(*mask_, d.x, d.y, d.radius, tip_->alpha.data(),
-                                         tip_->width, tip_->height, d.flow, d.angle, texture);
-            return mask_->stampTip(d.x, d.y, d.radius, tip_->alpha.data(), tip_->width,
-                                   tip_->height, d.flow, d.angle, texture, d.aspect, d.flipH, d.flipV);
+        const TipMask *activeTip = tip_;
+        if (tips_ && d.tipIndex >= 0 && size_t(d.tipIndex) < tips_->size() &&
+            (*tips_)[size_t(d.tipIndex)].valid()) {
+            activeTip = &(*tips_)[size_t(d.tipIndex)];
+        }
+        if (activeTip) {
+            return mask_->stampTip(d.x, d.y, d.radius, *activeTip, d.flow, d.angle, texture,
+                                   d.aspect, d.flipH, d.flipV);
         }
         if (d.aspect < 0.999f) {
             return mask_->stampEllipse(d.x, d.y, d.radius, d.aspect, d.angle, brush_->hardness,
@@ -57,7 +60,7 @@ public:
         if (!mask_ || !brush_ || !dabs || count == 0) return {};
         const DabTexture texture =
             brush_->textureApplyPerPlot ? brush_->dabTexture() : DabTexture{};
-        if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams()) {
+        if (tip_ || tips_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams()) {
             return BrushEngine::dabBatch(dabs, count);
         }
         // A batch is stamped under one texture: a dab whose dynamics changed the depth
@@ -83,6 +86,7 @@ public:
         mask_ = nullptr;
         brush_ = nullptr;
         tip_ = nullptr;
+        tips_ = nullptr;
         raster_ = nullptr;
     }
 
@@ -92,6 +96,7 @@ private:
     // here is the same as reading it in the stamp loop used to be.
     const Brush *brush_ = nullptr;
     const TipMask *tip_ = nullptr;
+    const std::vector<TipMask> *tips_ = nullptr;
     BrushRasterBackend *raster_ = nullptr;
     std::vector<PreparedDab> prepared_;
 };

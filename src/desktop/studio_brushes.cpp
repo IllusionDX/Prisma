@@ -865,6 +865,8 @@ uint64_t BrushPreset::preview_hash() const noexcept {
     fnv1a_val(h, blend_pattern_by_darken);
     fnv1a_val(h, flip_horizontal);
     fnv1a_val(h, flip_vertical);
+    fnv1a_val(h, pattern_order);
+    fnv1a_val(h, ribbon);
 
     fnv1a_val(h, spraying_enabled);
     fnv1a_val(h, particle_size);
@@ -1030,8 +1032,10 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     b.angle = bp.angle;
     b.rotationRandom = std::clamp(bp.rotation_random, 0.0f, 1.0f);
     b.blendTipsByDarken = bp.blend_pattern_by_darken;
-    b.flipHorizontal = std::clamp(bp.flip_horizontal, 0, 2);
-    b.flipVertical = std::clamp(bp.flip_vertical, 0, 2);
+    b.flipHorizontal = std::clamp(bp.flip_horizontal, 0, 3);
+    b.flipVertical = std::clamp(bp.flip_vertical, 0, 3);
+    b.patternOrder = std::clamp(bp.pattern_order, 0, 4);
+    b.ribbon = bp.ribbon;
     b.adjustDensityByGap = bp.adjust_density_by_gap;
     b.scatter = std::clamp(bp.scatter, 0.0f, 2.0f);
 
@@ -1113,6 +1117,13 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     b.startEndFlowMin = std::clamp(bp.start_end_flow_min, 0.0f, 1.0f);
 
     painter.tip = bp.tip;
+    painter.tips.clear();
+    if (!bp.extra_tips.empty()) {
+        if (bp.tip.valid()) painter.tips.push_back(bp.tip);
+        for (const auto& t : bp.extra_tips) {
+            if (t.valid()) painter.tips.push_back(t);
+        }
+    }
     painter.dualTip = bp.dual_tip;
     painter.stabilizer = std::clamp(bp.stabilizer, 0, 15);
     painter.taper = std::clamp(bp.taper, 0, 8);
@@ -1373,6 +1384,8 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
                 {"blendPatternByDarken", p.blend_pattern_by_darken},
                 {"flipHorizontal", p.flip_horizontal},
                 {"flipVertical", p.flip_vertical},
+                {"patternOrder", p.pattern_order},
+                {"ribbon", p.ribbon},
                 {"sprayingEnabled", p.spraying_enabled},
                 {"particleSize", p.particle_size},
                 {"particleSizeLinkBrush", p.particle_size_link_brush},
@@ -1585,8 +1598,10 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.angle_jitter = std::clamp(pj.value("angleJitter", bp.angle_jitter), 0.0f, 1.0f);
                 bp.rotation_random = std::clamp(pj.value("rotationRandom", bp.rotation_random), 0.0f, 1.0f);
                 bp.blend_pattern_by_darken = pj.value("blendPatternByDarken", bp.blend_pattern_by_darken);
-                bp.flip_horizontal = std::clamp(pj.value("flipHorizontal", bp.flip_horizontal), 0, 2);
-                bp.flip_vertical = std::clamp(pj.value("flipVertical", bp.flip_vertical), 0, 2);
+                bp.flip_horizontal = std::clamp(pj.value("flipHorizontal", bp.flip_horizontal), 0, 3);
+                bp.flip_vertical = std::clamp(pj.value("flipVertical", bp.flip_vertical), 0, 3);
+                bp.pattern_order = std::clamp(pj.value("patternOrder", bp.pattern_order), 0, 4);
+                bp.ribbon = pj.value("ribbon", bp.ribbon);
 
                 bp.spraying_enabled = pj.value("sprayingEnabled", bp.spraying_enabled);
                 bp.particle_size = std::clamp(pj.value("particleSize", bp.particle_size), 1.0f, 120.0f);

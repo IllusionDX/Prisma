@@ -956,6 +956,10 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.texture_emphasize_density = sut.textureEmphasize;
     out.texture_brightness = std::clamp(static_cast<float>(sut.textureBrightness) * 0.01f, -1.0f, 1.0f);
     out.texture_contrast = std::clamp(static_cast<float>(sut.textureContrast) * 0.01f, -1.0f, 1.0f);
+    out.flip_horizontal = mapped.brush.flipHorizontal;
+    out.flip_vertical = mapped.brush.flipVertical;
+    out.pattern_order = mapped.brush.patternOrder;
+    out.ribbon = mapped.brush.ribbon;
 
     out.start_end_target = std::clamp(mapped.brush.startEndTarget, 0, 3);
     out.start_end_type = std::clamp(mapped.brush.startEndType, 0, 2);
@@ -1115,13 +1119,60 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
         if (out.texture.valid()) out.texture_id = "custom:sut";
     };
 
-    if (sut.tipImage.valid()) {
+    const auto decodeTipSlot = [&](size_t idx, prisma::TipMask& dst) -> bool {
+        if (idx < sut.tipImages.size() && sut.tipImages[idx].valid()) {
+            const auto& raw = sut.tipImages[idx];
+            dst.width = raw.width;
+            dst.height = raw.height;
+            dst.alpha.resize(static_cast<size_t>(raw.width) * static_cast<size_t>(raw.height));
+            for (int i = 0; i < raw.width * raw.height; ++i) {
+                dst.alpha[static_cast<size_t>(i)] = raw.rgba[static_cast<size_t>(i) * 4u + 3u];
+            }
+            dst.invalidateMips();
+            return dst.valid();
+        }
+#ifdef PRISMA_HAVE_PNG
+        if (idx < sut.tipPngs.size() && !sut.tipPngs[idx].empty()) {
+            prisma::PngImage img{};
+            std::string png_err;
+            if (prisma::decodePng(sut.tipPngs[idx].data(), sut.tipPngs[idx].size(), img, png_err) &&
+                img.width > 0 && img.height > 0 && img.bytesPerChannel == 1) {
+                const int ch = img.alpha ? 4 : 3;
+                dst.width = img.width;
+                dst.height = img.height;
+                dst.alpha.resize(static_cast<size_t>(img.width) * static_cast<size_t>(img.height));
+                for (int i = 0; i < img.width * img.height; ++i) {
+                    const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
+                    const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
+                    dst.alpha[static_cast<size_t>(i)] = img.alpha ? p[3] : static_cast<uint8_t>(255u - luma);
+                }
+                dst.invalidateMips();
+                return dst.valid();
+            }
+        }
+#endif
+        return false;
+    };
+
+    const size_t tipCount = std::max(sut.tipImages.size(), sut.tipPngs.size());
+    for (size_t i = 0; i < tipCount; ++i) {
+        prisma::TipMask t;
+        if (!decodeTipSlot(i, t)) continue;
+        if (!out.tip.valid()) {
+            out.tip = std::move(t);
+            out.tip_id = "custom:sut";
+        } else {
+            out.extra_tips.push_back(std::move(t));
+        }
+    }
+    if (!out.tip.valid() && sut.tipImage.valid()) {
         out.tip.width = sut.tipImage.width;
         out.tip.height = sut.tipImage.height;
         out.tip.alpha.resize(static_cast<size_t>(sut.tipImage.width) * static_cast<size_t>(sut.tipImage.height));
         for (int i = 0; i < sut.tipImage.width * sut.tipImage.height; ++i) {
             out.tip.alpha[static_cast<size_t>(i)] = sut.tipImage.rgba[static_cast<size_t>(i) * 4u + 3u];
         }
+        out.tip.invalidateMips();
         if (out.tip.valid()) out.tip_id = "custom:sut";
     }
     if (mapped.textureImage.valid()) {
@@ -1144,6 +1195,7 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
                 const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
                 out.tip.alpha[static_cast<size_t>(i)] = img.alpha ? p[3] : static_cast<uint8_t>(255u - luma);
             }
+            out.tip.invalidateMips();
             if (out.tip.valid()) out.tip_id = "custom:sut";
         }
     }

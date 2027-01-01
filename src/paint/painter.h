@@ -50,8 +50,9 @@ public:
     // preset hands it a .myb's JSON, the classic engine has nothing of its own.
     std::string engineSettings;
     // The tip the stroke stamps, when the preset wears a bitmap one. Empty is the
-    // engine's own round stamp.
+    // engine's own round stamp. `tips` holds all ordered pattern tips for multi-tip brushes.
     TipMask tip;
+    std::vector<TipMask> tips;
     // Secondary bitmap tip for 2 - Brush shape (Dual Brush).
     TipMask dualTip;
     // Secondary (background) color used by Color Jitter's "Blend with sub color".
@@ -114,6 +115,8 @@ private:
     // Hands one filtered sample to the engine: the resolved-dab path, or the raw
     // sample path for an engine that asked for samples. Keeps the hand's speed.
     void feed(const PenFilter::Sample &sample);
+    bool selectPattern(int &outTipIndex, bool &outFlipH, bool &outFlipV);
+    const TipMask *activePatternTip() const;
     bool resolveDab(float x, float y, float pressure, Dab &out);
     void flushDabBatch();
     void stamp(float x, float y, float pressure);
@@ -234,6 +237,9 @@ private:
     float random_ = 0.5f;
     uint32_t rng_ = 0x2545F491u;
     uint32_t strokeRngSeed_ = 0x2545F491u;
+    uint32_t patternRng_ = 0x12345678u;
+    uint32_t strokePatternSeed_ = 0x12345678u;
+    int patternStep_ = 0;
     uint32_t dabIndex_ = 0;
     // Recorded walk nodes and input sample distances for post-stroke sine start/end tapering.
     struct InOutNode {

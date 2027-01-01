@@ -98,9 +98,17 @@ struct SutBrush {
     // What shapes the size and the deposit: one curve per active input, its values already
     // brought into this program's scale (the file's minimums and maximums applied).
     Dynamics dynamics;
-    // The tip: full-resolution layer image when available, plus embedded thumbnail PNG.
+    // The tips: full-resolution layer images and embedded thumbnail PNGs. `tipImage`/`tipPng`
+    // hold the first tip for single-tip callers; `tipImages`/`tipPngs` hold all tips in order.
+    bool usePatternImage = true;
+    int patternOrder = 0;         // 0=Repeat, 1=Reverse, 2=NoRepeat, 3=Random, 4=Once
+    int patternReverseH = 0;      // 0=Off, 1=Always, 2=Random, 3=Alternate
+    int patternReverseV = 0;      // 0=Off, 1=Always, 2=Random, 3=Alternate
+    bool ribbon = false;
     SutRawImage tipImage;
     std::vector<uint8_t> tipPng;
+    std::vector<SutRawImage> tipImages;
+    std::vector<std::vector<uint8_t>> tipPngs;
     // The texture: the pattern the deposit is modulated by. `TextureImage` is a reference to a
     // material, not the pixels, so `hasTexture` says whether the brush has one at all - the
     // numbers beside it are the panel's defaults even for a brush with no pattern.

@@ -138,14 +138,16 @@ bool buildSut(const std::string &path)
                         "BrushVerticalThicknes INTEGER, BrushAdjustFlowByInterval INTEGER, "
                         "FlickerReduction INTEGER, TextureForPlot INTEGER, "
                         "TextureDensityEffector BLOB, BrushBlendPatternByDarken INTEGER, "
-                        "Stickness INTEGER)");
+                        "Stickness INTEGER, BrushPatternOrderType INTEGER, "
+                        "BrushPatternReverseHorizontal INTEGER, BrushPatternReverseVertical INTEGER, "
+                        "BrushRibbon INTEGER)");
     ok = ok && exec(db, "CREATE TABLE MaterialFile (_PW_ID INTEGER, FileData BLOB)");
 
     sqlite3_stmt *insert = nullptr;
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (1, 42, 36.0, 75.0, 80.0, 20.0, "
                                   "3, 2, 1, 20.0, 30.0, 0, 0.0, 0.0, ?, ?, 65, 2, 0, "
-                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 4, 1, ?, 1, 2)",
+                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 4, 1, ?, 1, 2, 1, 3, 2, 1)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         const std::string size = effector(0x10, {20}, {{{0.0, 0.0}, {0.5, 0.5}, {1.0, 1.0}}});
@@ -167,25 +169,40 @@ bool buildSut(const std::string &path)
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (2, 43, 999.0, 10.0, 10.0, "
                                   "50.0, 0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, NULL, NULL, 100, 0, 0, "
-                                  "0, 0, 0, 0, 0, 0.0, 100.0, 0, 0, 0, 0, NULL, 0, 0)",
+                                  "0, 0, 0, 0, 0, 0.0, 100.0, 0, 0, 0, 0, NULL, 0, 0, 0, 0, 0, 0)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         ok = ok && sqlite3_step(insert) == SQLITE_DONE;
         sqlite3_finalize(insert);
     }
 
-    const std::string xml = "<infolist><version>2.0.0</version><info>"
+    const std::string xml = "<infolist><version>2.0.0</version><info uuid=\"tip-1\">"
                             "<datalist key=\"systemtag\"><data>Resizable</data>"
                             "<data>BrushPattern</data></datalist></info></infolist>";
+    const std::string xml2 = "<infolist><version>2.0.0</version><info uuid=\"tip-2\">"
+                             "<datalist key=\"systemtag\"><data>Resizable</data>"
+                             "<data>BrushPattern</data></datalist></info></infolist>";
     const std::string png = "\x89PNG\r\n\x1a\n a thumbnail, as far as this reader cares";
+    const std::string png2 = "\x89PNG\r\n\x1a\n a second tip thumbnail";
     const std::string tar = tarEntry("icedata/layerData.xml", xml)
                             + tarEntry("thumbnail/thumbnail.png", png)
                             + std::string(1024, '\0');
+    const std::string tar2 = tarEntry("icedata/layerData.xml", xml2)
+                             + tarEntry("thumbnail/thumbnail.png", png2)
+                             + std::string(1024, '\0');
     insert = nullptr;
     ok = ok && sqlite3_prepare_v2(db, "INSERT INTO MaterialFile VALUES (1, ?)", -1, &insert,
                                   nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         sqlite3_bind_blob(insert, 1, tar.data(), int(tar.size()), SQLITE_TRANSIENT);
+        ok = ok && sqlite3_step(insert) == SQLITE_DONE;
+        sqlite3_finalize(insert);
+    }
+    insert = nullptr;
+    ok = ok && sqlite3_prepare_v2(db, "INSERT INTO MaterialFile VALUES (2, ?)", -1, &insert,
+                                  nullptr) == SQLITE_OK;
+    if (insert != nullptr) {
+        sqlite3_bind_blob(insert, 1, tar2.data(), int(tar2.size()), SQLITE_TRANSIENT);
         ok = ok && sqlite3_step(insert) == SQLITE_DONE;
         sqlite3_finalize(insert);
     }
@@ -232,8 +249,10 @@ int main(int argc, char **argv)
                     brush.useOut ? 1 : 0, brush.outLength, brush.outRatio,
                     brush.inOutSize ? 1 : 0, brush.inOutSizeMin,
                     brush.inOutFlow ? 1 : 0, brush.inOutFlowMin);
-        std::printf("   tip: %dx%d raw, %zu bytes png\n",
-                    brush.tipImage.width, brush.tipImage.height, brush.tipPng.size());
+        std::printf("   tip: %dx%d raw, %zu bytes png (count=%zu, order=%d, flip=%d/%d, ribbon=%d)\n",
+                    brush.tipImage.width, brush.tipImage.height, brush.tipPng.size(),
+                    brush.tipPngs.size(), brush.patternOrder, brush.patternReverseH,
+                    brush.patternReverseV, brush.ribbon ? 1 : 0);
         std::printf("   texture: has=%d %dx%d raw, %zu bytes png, forPlot=%d\n",
                     brush.hasTexture ? 1 : 0, brush.textureImage.width, brush.textureImage.height,
                     brush.texturePng.size(), brush.textureForPlot ? 1 : 0);
@@ -321,6 +340,12 @@ int main(int argc, char **argv)
                   && wet.brush.adjustDensityByGap,
               "the mapped brush carries the thickness, the per-dab texture and the interval flow");
         check(wet.brush.blendTipsByDarken, "and the darken layering of the tips");
+        check(brush.tipPngs.size() == 2 && brush.patternOrder == 1 && brush.patternReverseH == 3 &&
+                  brush.patternReverseV == 2 && brush.ribbon,
+              "multiple BrushPattern tips, repeat order, flip modes, and ribbon come across");
+        check(wet.brush.patternOrder == 1 && wet.brush.flipHorizontal == 2 &&
+                  wet.brush.flipVertical == 1 && wet.brush.ribbon,
+              "mapped brush translates pattern order, flip modes, and ribbon");
     }
 
     const std::string notABrush = (std::filesystem::temp_directory_path() / "prisma_sut_test.txt").string();

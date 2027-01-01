@@ -24,6 +24,8 @@ struct Dab {
     // How much of the texture's depth this dab takes, shaped by the dynamics: 1 is the
     // brush's own depth.
     float textureDepth = 1.0f;
+    // Tip index inside StrokeContext::tips (-1 uses the default single tip).
+    int tipIndex = -1;
 };
 
 // One sample of a stroke as the hand reported it, after the stabilizer. An engine

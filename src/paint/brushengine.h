@@ -40,6 +40,8 @@ struct StrokeContext {
     // The tip the stroke stamps, when the engine has a bitmap one: the shape the dab
     // takes is the tip's own. Null is the engine's own default tip.
     const TipMask *tip = nullptr;
+    // Optional ordered array of bitmap tips for multi-tip pattern brushes.
+    const std::vector<TipMask> *tips = nullptr;
     // Interchangeable deterministic raster backend (Scalar / AVX2 / OpenGL Compute).
     // Null falls back to StrokeMask's built-in scalar stamp.
     BrushRasterBackend *raster = nullptr;

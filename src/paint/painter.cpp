@@ -122,6 +122,8 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
     direction_ = 0.0f;
     random_ = 0.5f;
     strokeRngSeed_ = rng_;
+    strokePatternSeed_ = patternRng_;
+    patternStep_ = 0;
     dabIndex_ = 0;
     recordedDabs_.clear();
     rawSampleArcs_.clear();
@@ -227,6 +229,7 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
                                      brush, color_, erase_,
                                      hasInks_ ? inks_ : nullptr,
                                      tip.valid() ? &tip : nullptr,
+                                     tips.empty() ? nullptr : &tips,
                                      backend});
     // A build-up stroke opens the one history step its thousand dabs will land in.
     if (buildUp_)
@@ -528,6 +531,8 @@ void Painter::replayInOutStroke() {
 
     constexpr float kHalfPi = 1.57079632679489661923f;
     rng_ = strokeRngSeed_;
+    patternRng_ = strokePatternSeed_;
+    patternStep_ = 0;
     dabIndex_ = 0;
     lastRadius_ = 0.0f;
     taperFade_ = false;
@@ -675,11 +680,83 @@ float Painter::sampleStep() const {
 // isolated beads, since the step then shrinks with the dab.
 float Painter::spacingFor(float pressure) const {
     const float radius = radiusFor(pressure);
+    if (brush.ribbon) {
+        if (const TipMask *t = activePatternTip()) {
+            const float thickness = std::clamp(brush.thickness, 0.05f, 1.0f);
+            const float maxDim = float(std::max(t->width, t->height));
+            if (maxDim > 0.0f) {
+                const float tipLen = float(t->width);
+                const float alongPx = (2.0f * radius * thickness) * (tipLen / maxDim);
+                return std::max(0.5f, alongPx);
+            }
+        }
+    }
     const float intervalFactor = dynamics.empty(DynParam::Interval)
                                      ? 1.0f
                                      : dynamics.factor(DynParam::Interval, readingsFor(pressure));
     const float spacing = std::max(0.01f, brush.spacing * intervalFactor);
     return std::max(0.5f, radius * 2.0f * spacing);
+}
+
+const TipMask *Painter::activePatternTip() const {
+    if (!tips.empty()) {
+        const size_t idx = std::min(size_t(std::max(0, patternStep_)), tips.size() - 1);
+        return tips[idx].valid() ? &tips[idx] : (tip.valid() ? &tip : nullptr);
+    }
+    return tip.valid() ? &tip : nullptr;
+}
+
+bool Painter::selectPattern(int &outTipIndex, bool &outFlipH, bool &outFlipV) {
+    outTipIndex = -1;
+    outFlipH = false;
+    outFlipV = false;
+
+    const int count = !tips.empty() ? int(tips.size()) : (tip.valid() ? 1 : 0);
+    const int step = patternStep_;
+    const auto nextLcg = [this]() -> float {
+        patternRng_ = patternRng_ * 0x41c64e6du + 0x12d687u;
+        return float((patternRng_ >> 16) & 0x7fffu) * (1.0f / 32768.0f);
+    };
+
+    bool returnPass = false;
+    if (count > 1) {
+        switch (brush.patternOrder) {
+        case 1: { // Reverse (ping-pong)
+            const int period = count * 2 - 2;
+            const int t = step % period;
+            returnPass = (t >= count - 1);
+            outTipIndex = returnPass ? (period - t) : t;
+            break;
+        }
+        case 2: // Do not repeat (clamp to last)
+            outTipIndex = std::min(step, count - 1);
+            break;
+        case 3: // Random
+            outTipIndex = std::clamp(int(nextLcg() * float(count)), 0, count - 1);
+            break;
+        case 4: // Once
+            if (step >= count) return false;
+            outTipIndex = step;
+            break;
+        default: // Repeat
+            outTipIndex = step % count;
+            break;
+        }
+    } else if (count == 1) {
+        if (brush.patternOrder == 4 && step >= 1) return false;
+        outTipIndex = !tips.empty() ? 0 : -1;
+    }
+
+    const auto evalFlip = [&](int mode) -> bool {
+        if (mode == 3) return true; // Always
+        if (mode == 1) return nextLcg() < 0.5f; // Random
+        if (mode == 2) return (count > 1 && brush.patternOrder == 1) ? returnPass : ((step & 1) != 0);
+        return false;
+    };
+    outFlipH = evalFlip(brush.flipHorizontal);
+    outFlipV = evalFlip(brush.flipVertical);
+    ++patternStep_;
+    return true;
 }
 
 // The readings one dab is shaped by: the pressure it is stamped at, and what the
@@ -790,9 +867,14 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     random_ = nextRandom();   // a jitter wants a fresh value per dab
     const float p = std::clamp(pressure, 0.0f, 1.0f);
     float radius = radiusFor(p);
+    int tipIndex = -1;
+    bool flipH = false;
+    bool flipV = false;
+    if (!selectPattern(tipIndex, flipH, flipV)) return false;
+    const bool hasTip = !tips.empty() || tip.valid();
     // A soft brush widens its radius by 1.5 - hardness / 2 (its profile falls off inside
     // the size the panel shows); a bitmap tip ignores hardness.
-    const bool soft = !tip.valid() && brush.hardness < 0.99999999f;
+    const bool soft = !hasTip && brush.hardness < 0.99999999f;
     if (soft) radius *= 1.5f - 0.5f * std::clamp(brush.hardness, 0.0f, 1.0f);
     // The visible width, which is what the taper continues from at the lift.
     lastRadius_ = radius;
@@ -838,6 +920,8 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
                                                     : dynamics.factor(DynParam::Angle, readings));
     if (brush.rotationRandom > 0.0f)
         turn += (nextRandom() - 0.5f) * brush.rotationRandom;
+    if (brush.ribbon)
+        turn += direction_;
     if (brush.thickness < 0.999f && brush.thicknessDirection == 1)
         turn += 0.25f; // 90 deg vertical squeeze
     const float angle = turn * kTwoPi;
@@ -851,18 +935,12 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
         offsetX = reach * std::cos(heading);
         offsetY = reach * std::sin(heading);
     }
-    const bool flipH = brush.flipHorizontal == 1 ? (nextRandom() >= 0.5f)
-                     : brush.flipHorizontal == 2 ? ((dabIndex_ & 1u) != 0u)
-                     : false;
-    const bool flipV = brush.flipVertical == 1 ? (nextRandom() >= 0.5f)
-                     : brush.flipVertical == 2 ? ((dabIndex_ & 1u) != 0u)
-                     : false;
     ++dabIndex_;
     const float textureDepth =
         dynamics.empty(DynParam::TextureDepth) ? 1.0f
                                                : dynamics.factor(DynParam::TextureDepth, readings);
     out = Dab{x + offsetX, y + offsetY, radius, flow, angle, dabThickness,
-              flipH, flipV, textureDepth};
+              flipH, flipV, textureDepth, tipIndex};
     return true;
 }
 

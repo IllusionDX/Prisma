@@ -176,9 +176,12 @@ struct BrushPreset {
     float rotation_random = 0.0f;
     // The brush tips layer by darken (the strongest coverage wins) instead of building up.
     bool blend_pattern_by_darken = false;
-    int flip_horizontal = 0;     // 0=Off, 1=Random, 2=Alternate
-    int flip_vertical = 0;
+    int flip_horizontal = 0;     // 0=Off, 1=Random, 2=Alternate, 3=Always
+    int flip_vertical = 0;       // 0=Off, 1=Random, 2=Alternate, 3=Always
+    int pattern_order = 0;       // 0=Repeat, 1=Reverse, 2=NoRepeat, 3=Random, 4=Once
+    bool ribbon = false;
     prisma::TipMask tip{};
+    std::vector<prisma::TipMask> extra_tips{};
 
     // 6. Spraying & Scatter
     bool spraying_enabled = false;

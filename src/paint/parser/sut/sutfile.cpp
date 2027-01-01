@@ -507,26 +507,78 @@ bool decodeMaterialLayer(const std::vector<uint8_t> &raw, SutRawImage &out)
     return false;
 }
 
-// The material that is the tip: the one whose layer data calls it a BrushPattern, preferring
+struct MaterialTipEntry {
+    std::string uuid;
+    SutRawImage image;
+    std::vector<uint8_t> png;
+};
+
+std::string extractXmlUuid(const std::string &xml)
+{
+    const size_t key = xml.find("uuid=\"");
+    if (key == std::string::npos) return {};
+    const size_t start = key + 6;
+    const size_t end = xml.find('"', start);
+    if (end == std::string::npos || end <= start) return {};
+    return xml.substr(start, end - start);
+}
+
+// Extracts ordered material UUIDs from a BrushPatternImageArray blob (UTF-16BE references
+// containing "...:<uuid>:data:material*.layer").
+std::vector<std::string> patternArrayUuids(const std::vector<uint8_t> &blob)
+{
+    std::vector<std::string> out;
+    if (blob.size() < 16) return out;
+    const auto decode = [&blob](bool littleEndian) {
+        std::string text;
+        text.reserve(blob.size() / 2);
+        for (size_t i = 0; i + 1 < blob.size(); i += 2) {
+            const unsigned unit = littleEndian ? (unsigned(blob[i]) | (unsigned(blob[i + 1]) << 8))
+                                               : ((unsigned(blob[i]) << 8) | unsigned(blob[i + 1]));
+            if (unit == 0) continue;
+            text.push_back(unit < 128 ? char(unit) : '?');
+        }
+        return text;
+    };
+    std::string text = decode(true);
+    if (text.find(":data:material") == std::string::npos) text = decode(false);
+    size_t pos = 0;
+    while (pos < text.size()) {
+        const size_t marker = text.find(":data:material", pos);
+        if (marker == std::string::npos) break;
+        const size_t colon = text.rfind(':', marker - 1);
+        if (colon != std::string::npos && marker > colon + 8) {
+            const std::string uuid = text.substr(colon + 1, marker - colon - 1);
+            if (!uuid.empty()) out.push_back(uuid);
+        }
+        pos = marker + 14;
+    }
+    return out;
+}
+
+// The material that is a tip: the one whose layer data calls it a BrushPattern, preferring
 // the full-resolution `.layer` image and keeping the thumbnail PNG as fallback.
-bool tipFromMaterial(const std::vector<uint8_t> &tar, SutRawImage &outImage,
-                     std::vector<uint8_t> &outPng)
+bool tipFromMaterial(const std::vector<uint8_t> &tar, MaterialTipEntry &out)
 {
     bool pattern = false;
     std::vector<uint8_t> layerBytes;
     std::vector<uint8_t> png;
+    std::string uuid;
     for (const TarEntry &entry : readTar(tar)) {
         if (entry.name.find("layerData.xml") != std::string::npos) {
             const std::string xml(entry.bytes.begin(), entry.bytes.end());
             pattern = xml.find("<data>BrushPattern</data>") != std::string::npos;
+            uuid = extractXmlUuid(xml);
         }
         if (entry.name.find(".layer") != std::string::npos) layerBytes = entry.bytes;
         if (entry.name.find("thumbnail.png") != std::string::npos) png = entry.bytes;
     }
     if (!pattern) return false;
-    if (!layerBytes.empty()) decodeMaterialLayer(layerBytes, outImage);
-    outPng = std::move(png);
-    return outImage.valid() || !outPng.empty();
+    out = MaterialTipEntry{};
+    out.uuid = std::move(uuid);
+    if (!layerBytes.empty()) decodeMaterialLayer(layerBytes, out.image);
+    out.png = std::move(png);
+    return out.image.valid() || !out.png.empty();
 }
 
 // The layer file a texture's image lives in: TextureImage is a reference, not pixels, and the
@@ -744,8 +796,48 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     addEffector(variant.blob("BrushFlowEffector"), DynParam::Opacity, out.dynamics);
     addEffector(variant.blob("BrushOpacityEffector"), DynParam::StrokeOpacity, out.dynamics);
 
-    for (const std::vector<uint8_t> &material : materialFiles(db)) {
-        if (tipFromMaterial(material, out.tipImage, out.tipPng)) break;
+    out.usePatternImage = variant.number("BrushUsePatternImage", 1.0) != 0.0;
+    out.patternOrder = std::clamp(int(variant.number("BrushPatternOrderType", 0.0)), 0, 4);
+    out.patternReverseH = std::clamp(int(variant.number("BrushPatternReverseHorizontal", 0.0)), 0, 3);
+    out.patternReverseV = std::clamp(int(variant.number("BrushPatternReverseVertical", 0.0)), 0, 3);
+    out.ribbon = variant.number("BrushRibbon", 0.0) != 0.0;
+    const std::vector<std::string> orderedUuids =
+        patternArrayUuids(variant.blob("BrushPatternImageArray"));
+
+    const std::vector<std::vector<uint8_t>> materials = materialFiles(db);
+    std::vector<MaterialTipEntry> foundTips;
+    for (const std::vector<uint8_t> &material : materials) {
+        MaterialTipEntry entry;
+        if (tipFromMaterial(material, entry)) foundTips.push_back(std::move(entry));
+    }
+    if (!foundTips.empty()) {
+        std::vector<MaterialTipEntry> ordered;
+        if (!orderedUuids.empty()) {
+            ordered.reserve(orderedUuids.size());
+            std::vector<bool> used(foundTips.size(), false);
+            for (const std::string &wantUuid : orderedUuids) {
+                for (size_t i = 0; i < foundTips.size(); ++i) {
+                    if (!used[i] && !foundTips[i].uuid.empty() && foundTips[i].uuid == wantUuid) {
+                        used[i] = true;
+                        ordered.push_back(std::move(foundTips[i]));
+                        break;
+                    }
+                }
+            }
+            for (size_t i = 0; i < foundTips.size(); ++i) {
+                if (!used[i]) ordered.push_back(std::move(foundTips[i]));
+            }
+        } else {
+            ordered = std::move(foundTips);
+        }
+        out.tipImages.reserve(ordered.size());
+        out.tipPngs.reserve(ordered.size());
+        for (MaterialTipEntry &e : ordered) {
+            out.tipImages.push_back(std::move(e.image));
+            out.tipPngs.push_back(std::move(e.png));
+        }
+        out.tipImage = out.tipImages.front();
+        out.tipPng = out.tipPngs.front();
     }
 
     // The texture: the file names a material in TextureImage and says how to read it in the
@@ -760,7 +852,7 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
         out.textureComposite = int(variant.number("TextureCompositeMode", 0.0));
         out.textureBrightness = int(variant.number("TextureBrightness", 0.0));
         out.textureContrast = int(variant.number("TextureContrast", 0.0));
-        for (const std::vector<uint8_t> &material : materialFiles(db)) {
+        for (const std::vector<uint8_t> &material : materials) {
             if (textureFromMaterial(material, textureLayer, out.textureImage, out.texturePng)) break;
         }
     }

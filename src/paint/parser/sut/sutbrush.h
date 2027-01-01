@@ -87,6 +87,16 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.adjustDensityByGap = in.adjustFlowByInterval;
     // Tips layered by darken keep the strongest coverage instead of building up.
     b.blendTipsByDarken = in.blendPatternByDarken;
+    b.flipHorizontal = in.patternReverseH == 1 ? 3
+                     : in.patternReverseH == 2 ? 1
+                     : in.patternReverseH == 3 ? 2
+                     : 0;
+    b.flipVertical = in.patternReverseV == 1 ? 3
+                   : in.patternReverseV == 2 ? 1
+                   : in.patternReverseV == 3 ? 2
+                   : 0;
+    b.patternOrder = std::clamp(in.patternOrder, 0, 4);
+    b.ribbon = in.ribbon;
     // Start/end taper settings and per-property floor values.
     b.startEndType = std::clamp(in.inOutType, 0, 2);
     b.startEnabled = in.useIn;

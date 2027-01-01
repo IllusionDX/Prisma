@@ -469,6 +469,123 @@ void StrokeMask::applyTexture(const DabTexture& texture) {
     }
 }
 
+IntRect StrokeMask::stampTip(float x, float y, float radius, const TipMask &tip,
+                             float flow, float angle, const DabTexture &texture,
+                             float aspect, bool flipH, bool flipV) {
+    IntRect rect;
+    if (!valid() || !tip.valid() || radius <= 0.0f || flow <= 0.0f) return rect;
+
+    const int tipW = tip.width;
+    const int tipH = tip.height;
+    const float clampedAspect = std::clamp(aspect, 0.05f, 1.0f);
+    const float scaleX = (2.0f * radius) / float(std::max(tipW, tipH));
+    const float scaleY = scaleX * clampedAspect;
+    if (scaleX >= 0.75f || tipW < 4 || tipH < 4) {
+        return stampTip(x, y, radius, tip.alpha.data(), tipW, tipH, flow, angle, texture,
+                        clampedAspect, flipH, flipV);
+    }
+
+    tip.ensureMips();
+    if (tip.mips.empty()) {
+        return stampTip(x, y, radius, tip.alpha.data(), tipW, tipH, flow, angle, texture,
+                        clampedAspect, flipH, flipV);
+    }
+
+    const float lod = std::clamp(std::log2(1.0f / scaleX), 0.0f, float(tip.mips.size()));
+    const int l0 = std::clamp(int(std::floor(lod)), 0, int(tip.mips.size()));
+    const int l1 = std::min(l0 + 1, int(tip.mips.size()));
+    const float lf = lod - float(l0);
+
+    const uint8_t *a0 = (l0 == 0) ? tip.alpha.data() : tip.mips[size_t(l0 - 1)].alpha.data();
+    const int w0 = (l0 == 0) ? tipW : tip.mips[size_t(l0 - 1)].width;
+    const int h0 = (l0 == 0) ? tipH : tip.mips[size_t(l0 - 1)].height;
+    const uint8_t *a1 = (l1 == 0) ? tip.alpha.data() : tip.mips[size_t(l1 - 1)].alpha.data();
+    const int w1 = (l1 == 0) ? tipW : tip.mips[size_t(l1 - 1)].width;
+    const int h1 = (l1 == 0) ? tipH : tip.mips[size_t(l1 - 1)].height;
+
+    const auto sampleBilinear = [](const uint8_t *img, int w, int h, float u01, float v01) -> float {
+        const float u = std::clamp(u01 * float(w) - 0.5f, 0.0f, float(std::max(0, w - 1)));
+        const float v = std::clamp(v01 * float(h) - 0.5f, 0.0f, float(std::max(0, h - 1)));
+        const int x0 = std::clamp(int(u), 0, std::max(0, w - 1));
+        const int y0 = std::clamp(int(v), 0, std::max(0, h - 1));
+        const int x1 = std::min(x0 + 1, w - 1);
+        const int y1 = std::min(y0 + 1, h - 1);
+        const float fx = u - float(x0);
+        const float fy = v - float(y0);
+        const float s00 = float(img[size_t(y0) * size_t(w) + size_t(x0)]) * (1.0f / 255.0f);
+        const float s10 = float(img[size_t(y0) * size_t(w) + size_t(x1)]) * (1.0f / 255.0f);
+        const float s01 = float(img[size_t(y1) * size_t(w) + size_t(x0)]) * (1.0f / 255.0f);
+        const float s11 = float(img[size_t(y1) * size_t(w) + size_t(x1)]) * (1.0f / 255.0f);
+        return (s00 * (1.0f - fx) + s10 * fx) * (1.0f - fy) +
+               (s01 * (1.0f - fx) + s11 * fx) * fy;
+    };
+
+    const float halfW = float(tipW) * scaleX * 0.5f;
+    const float halfH = float(tipH) * scaleY * 0.5f;
+    const float ca = std::cos(angle);
+    const float sa = std::sin(angle);
+    const float halfX = std::fabs(halfW * ca) + std::fabs(halfH * sa);
+    const float halfY = std::fabs(halfW * sa) + std::fabs(halfH * ca);
+    const int x0 = (int)std::floor(x - halfX);
+    const int x1 = (int)std::ceil(x + halfX) + 1;
+    const int y0 = (int)std::floor(y - halfY);
+    const int y1 = (int)std::ceil(y + halfY) + 1;
+    if (x1 <= x0 || y1 <= y0) return rect;
+    grid_.include(x0, y0);
+    grid_.include(x1 - 1, y1 - 1);
+
+    const float flowScale = std::clamp(flow, 0.0f, 1.0f);
+    const float invW = 1.0f / (float(tipW) * scaleX);
+    const float invH = 1.0f / (float(tipH) * scaleY);
+
+    for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
+        const int row0 = std::max(y0, ty * kTileSize);
+        const int row1 = std::min(y1, (ty + 1) * kTileSize);
+        for (int tx = tileOf(x0); tx <= tileOf(x1 - 1); ++tx) {
+            const int col0 = std::max(x0, tx * kTileSize);
+            const int col1 = std::min((tx + 1) * kTileSize, x1);
+            float *data = nullptr;
+            if (TileGrid<1, float>::Tile *existing = grid_.tile(tx, ty)) data = existing->data();
+
+            for (int py = row0; py < row1; ++py) {
+                for (int pxi = col0; pxi < col1; ++pxi) {
+                    const float dx = pxi + 0.5f - x;
+                    const float dy = py + 0.5f - y;
+                    const float rx = dx * ca + dy * sa;
+                    const float ry = dy * ca - dx * sa;
+                    float u01 = (rx + halfW) * invW;
+                    float v01 = (ry + halfH) * invH;
+                    if (u01 < 0.0f || v01 < 0.0f || u01 >= 1.0f || v01 >= 1.0f) continue;
+                    if (flipH) u01 = 1.0f - u01;
+                    if (flipV) v01 = 1.0f - v01;
+                    const float c0 = sampleBilinear(a0, w0, h0, u01, v01);
+                    const float cov = (l1 == l0 || lf <= 1e-4f)
+                                          ? c0
+                                          : (c0 * (1.0f - lf) +
+                                             sampleBilinear(a1, w1, h1, u01, v01) * lf);
+                    if (cov <= 0.0f) continue;
+                    const float rate = cov * flowScale;
+                    const float shaped =
+                        texture.active()
+                            ? texture.modulate(rate, float(pxi) + 0.5f, float(py) + 0.5f, x, y)
+                            : rate;
+                    const float val = std::clamp(shaped, 0.0f, 1.0f);
+                    const size_t o = TileGrid<1, float>::tileOffset(pxi, py);
+                    const float current = data ? data[o] : 0.0f;
+                    if (val > current) {
+                        if (!data) data = grid_.ensureTile(tx, ty).data();
+                        data[o] = val;
+                    }
+                }
+            }
+        }
+    }
+
+    rect = {x0, y0, x1, y1};
+    bounds_.merge(rect);
+    return rect;
+}
+
 // A build-up stroke hands the engine one dab at a time and clears between them, so the
 // tiles stay allocated and only their bytes go back to zero.
 void StrokeMask::extractEdgeMask(StrokeMask& outEdge, int radiusPx, float opacityScale) const {
