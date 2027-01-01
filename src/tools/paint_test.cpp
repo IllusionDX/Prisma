@@ -2367,39 +2367,6 @@ int main() {
               "the pressure shapes the texture's depth");
     }
 
-    // ---- the texture reads the dab's deposit, not the bare shape ----
-    //
-    // The pattern blends with the coverage after the flow has been applied: a solid dab at
-    // half flow under Outline reads a = 0.5, so a clear texel lands at 1.65 * 0.5 = 0.825 of
-    // the coverage instead of full, and a full texel cuts that same value by the density.
-    {
-        const auto alphaFor = [](uint8_t level) {
-            Document doc;
-            doc.reset(48, 48);
-            Painter p;
-            p.brush.size = 24.0f;
-            p.brush.hardness = 1.0f;
-            p.brush.antialias = 0;
-            p.brush.flow = 0.5f;
-            p.brush.opacity = 1.0f;
-            p.brush.texture.width = 8;
-            p.brush.texture.height = 8;
-            p.brush.texture.level.assign(64, level);
-            p.brush.textureScale = 1.0f;
-            p.brush.textureDepth = 0.65f;
-            p.brush.textureMode = TextureBlendMode::Outline;
-            p.begin(doc, 24.0f, 24.0f, 1.0f, 0xFF000000u, false, 0.0f);
-            p.end();
-            doc.recomposite();
-            return alphaAt(doc, 24, 24);
-        };
-        const int clear = alphaFor(0);
-        const int full = alphaFor(255);
-        std::printf("     texture on the deposit: %d clear texel / %d full texel\n", clear, full);
-        check(clear >= 200 && clear <= 222, "outline reads the flow-scaled coverage");
-        check(full >= 34 && full <= 56, "and the pattern cuts that same value");
-    }
-
     // ---- the texture's ten modes, each its own arithmetic ----
     //
     // A one-texel pattern of a known level, a known coverage and depth: the numbers are
