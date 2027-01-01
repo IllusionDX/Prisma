@@ -223,6 +223,11 @@ struct StudioAppState {
     prisma::net::SessionManager session_mgr{};
     prisma::net::SessionOp active_net_stroke{};
     bool recording_net_stroke = false;
+    bool share_allow_borrow = true;
+    bool share_allow_copy = true;
+    std::string last_broadcast_brush_name;
+    bool last_broadcast_allow_borrow = true;
+    bool last_broadcast_allow_copy = true;
 
     // Layout geometry & recursive dock workspace state
     dock::DockLayoutModel dock_layout{};
@@ -444,6 +449,22 @@ struct StudioAppState {
                                  0, static_cast<int>(brush_lib.presets.size()) - 1));
         save_brushes();
         return true;
+    }
+
+    void cleanup_transient_brushes() {
+        const std::string cur_id =
+            (active_preset >= 0 && active_preset < static_cast<int>(brush_lib.presets.size()))
+                ? brush_lib.presets[static_cast<size_t>(active_preset)].id
+                : std::string();
+        brush_lib.presets.erase(
+            std::remove_if(brush_lib.presets.begin(), brush_lib.presets.end(),
+                           [](const BrushPreset& p) { return p.is_transient; }),
+            brush_lib.presets.end());
+        if (brush_lib.presets.empty()) build_default_brush_library(brush_lib);
+        int idx = brush_lib.find_preset_index(cur_id);
+        if (idx < 0) idx = 0;
+        select_preset(idx);
+        last_broadcast_brush_name.clear();
     }
 
     prisma::RasterBackendKind configured_raster_backend() const {

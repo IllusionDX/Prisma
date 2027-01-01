@@ -847,6 +847,9 @@ int run_prisma_desktop(PreferredBackend backend) {
                 DocumentTab* tab = st.current_tab();
                 if (!tab) return;
                 const auto res = st.session_mgr.poll(tab->doc);
+                bool ui_dirty = res.document_replaced || res.document_mutated || res.peers_changed ||
+                                res.cursors_changed || res.brush_status_changed || res.disconnected ||
+                                st.dialogs.active == StudioModalKind::Session;
                 if (res.document_replaced) {
                     tab->doc.markAllDirty();
                     tab->needs_full_upload = true;
@@ -854,12 +857,81 @@ int run_prisma_desktop(PreferredBackend backend) {
                 } else if (res.document_mutated) {
                     tab->mark_active_thumb_dirty();
                 }
+                if (res.disconnected) {
+                    st.cleanup_transient_brushes();
+                } else if (st.session_mgr.is_active()) {
+                    const std::string cur_name = st.current_preset().name;
+                    if (res.document_replaced || res.peers_changed ||
+                        cur_name != st.last_broadcast_brush_name ||
+                        st.share_allow_borrow != st.last_broadcast_allow_borrow ||
+                        st.share_allow_copy != st.last_broadcast_allow_copy) {
+                        st.session_mgr.send_brush_status(cur_name, st.share_allow_borrow,
+                                                         st.share_allow_copy);
+                        st.last_broadcast_brush_name = cur_name;
+                        st.last_broadcast_allow_borrow = st.share_allow_borrow;
+                        st.last_broadcast_allow_copy = st.share_allow_copy;
+                    }
+                    for (const auto& req : res.brush_requests) {
+                        prisma::net::BrushResponseMessage resp{};
+                        resp.request_id = req.request_id;
+                        resp.target_peer_id = req.from_peer_id;
+                        resp.mode = req.mode;
+                        const bool allowed = (req.mode == prisma::net::BrushShareMode::Borrow)
+                                                 ? st.share_allow_borrow
+                                                 : st.share_allow_copy;
+                        if (!allowed) {
+                            resp.accepted = false;
+                            resp.reason = (req.mode == prisma::net::BrushShareMode::Borrow)
+                                              ? "Peer disabled brush borrowing"
+                                              : "Peer disabled brush copying";
+                        } else {
+                            const auto& cur_bp = st.current_preset();
+                            resp.brush_name = cur_bp.name;
+                            prisma::desktop::PtlMetadata meta{};
+                            meta.author = st.settings.author;
+                            if (export_brush_ptl_bytes(cur_bp, resp.ptl_bytes, meta)) {
+                                resp.accepted = true;
+                            } else {
+                                resp.accepted = false;
+                                resp.reason = "Failed to export brush";
+                            }
+                        }
+                        st.session_mgr.send_brush_response(resp);
+                    }
+                    for (const auto& resp : res.brush_responses) {
+                        if (!resp.accepted) {
+                            st.status_message = resp.reason.empty()
+                                                    ? "Brush request declined"
+                                                    : resp.reason;
+                            ui_dirty = true;
+                            continue;
+                        }
+                        const bool is_borrow = (resp.mode == prisma::net::BrushShareMode::Borrow);
+                        std::vector<std::string> added_ids;
+                        PtlLoadResult rep{};
+                        if (import_ptl_bytes_into_library(resp.ptl_bytes, st.brush_lib, is_borrow,
+                                                          &added_ids, &rep) &&
+                            !added_ids.empty()) {
+                            const int idx = st.brush_lib.find_preset_index(added_ids.front());
+                            if (idx >= 0) {
+                                st.select_preset(idx);
+                                if (!is_borrow) st.save_brushes();
+                                const std::string bname = st.brush_lib.presets[static_cast<size_t>(idx)].name;
+                                st.status_message = is_borrow
+                                                        ? ("Borrowed brush (temporary): " + bname)
+                                                        : ("Copied brush to library: " + bname);
+                            }
+                            ui_dirty = true;
+                        } else {
+                            st.status_message = "Failed to import received brush";
+                            ui_dirty = true;
+                        }
+                    }
+                }
                 if (!res.status_notice.empty()) {
                     st.status_message = res.status_notice;
                 }
-                if (res.document_replaced || res.document_mutated || res.peers_changed ||
-                    res.cursors_changed || res.disconnected ||
-                    st.dialogs.active == StudioModalKind::Session) {
+                if (ui_dirty) {
                     w.notify();
                 }
             });

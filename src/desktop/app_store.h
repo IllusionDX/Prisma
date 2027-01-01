@@ -77,6 +77,16 @@ bool import_ptl_into_library(const std::filesystem::path& ptl_path,
                              PtlLoadResult* report = nullptr,
                              const std::string& target_folder_id = {});
 
+// In-memory byte helpers for sending/receiving single brushes as .ptl payloads over the network.
+bool export_brush_ptl_bytes(const BrushPreset& preset,
+                            std::vector<uint8_t>& out_bytes,
+                            const PtlMetadata& meta = {});
+bool import_ptl_bytes_into_library(const std::vector<uint8_t>& bytes,
+                                   BrushLibrary& lib,
+                                   bool mark_transient,
+                                   std::vector<std::string>* out_added_ids = nullptr,
+                                   PtlLoadResult* report = nullptr);
+
 // Diagnostic helpers for tests and inspection.
 int count_store_assets(const std::filesystem::path& db_path);
 

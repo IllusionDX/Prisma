@@ -526,4 +526,73 @@ bool decode_ping_pong(const uint8_t* data, size_t size, uint64_t& out_timestamp_
     return r.u64(out_timestamp_us);
 }
 
+std::vector<uint8_t> encode_brush_request(const BrushRequestMessage& msg) {
+    ByteWriter w(MessageType::BrushRequest);
+    w.u64(msg.request_id);
+    w.u32(msg.from_peer_id);
+    w.u32(msg.target_peer_id);
+    w.u8(static_cast<uint8_t>(msg.mode));
+    return w.take();
+}
+
+bool decode_brush_request(const uint8_t* data, size_t size, BrushRequestMessage& out) {
+    ByteReader r(data, size);
+    uint8_t mode_u8 = 0;
+    if (!(r.check_header(MessageType::BrushRequest) &&
+          r.u64(out.request_id) && r.u32(out.from_peer_id) &&
+          r.u32(out.target_peer_id) && r.u8(mode_u8))) {
+        return false;
+    }
+    out.mode = (mode_u8 == static_cast<uint8_t>(BrushShareMode::Copy))
+                   ? BrushShareMode::Copy
+                   : BrushShareMode::Borrow;
+    return true;
+}
+
+std::vector<uint8_t> encode_brush_response(const BrushResponseMessage& msg) {
+    ByteWriter w(MessageType::BrushResponse);
+    w.u64(msg.request_id);
+    w.u32(msg.from_peer_id);
+    w.u32(msg.target_peer_id);
+    w.u8(static_cast<uint8_t>(msg.mode));
+    w.b(msg.accepted);
+    w.str(msg.brush_name);
+    w.str(msg.reason);
+    w.bytes(msg.ptl_bytes);
+    return w.take();
+}
+
+bool decode_brush_response(const uint8_t* data, size_t size, BrushResponseMessage& out) {
+    constexpr uint32_t kMaxBrushPtlBytes = 16u * 1024u * 1024u;
+    ByteReader r(data, size);
+    uint8_t mode_u8 = 0;
+    if (!(r.check_header(MessageType::BrushResponse) &&
+          r.u64(out.request_id) && r.u32(out.from_peer_id) &&
+          r.u32(out.target_peer_id) && r.u8(mode_u8) && r.b(out.accepted) &&
+          r.str(out.brush_name, 256u) && r.str(out.reason, 512u) &&
+          r.bytes(out.ptl_bytes, kMaxBrushPtlBytes))) {
+        return false;
+    }
+    out.mode = (mode_u8 == static_cast<uint8_t>(BrushShareMode::Copy))
+                   ? BrushShareMode::Copy
+                   : BrushShareMode::Borrow;
+    return true;
+}
+
+std::vector<uint8_t> encode_brush_status(const BrushStatusMessage& msg) {
+    ByteWriter w(MessageType::BrushStatus);
+    w.u32(msg.peer_id);
+    w.str(msg.brush_name);
+    w.b(msg.allow_borrow);
+    w.b(msg.allow_copy);
+    return w.take();
+}
+
+bool decode_brush_status(const uint8_t* data, size_t size, BrushStatusMessage& out) {
+    ByteReader r(data, size);
+    return r.check_header(MessageType::BrushStatus) &&
+           r.u32(out.peer_id) && r.str(out.brush_name, 256u) &&
+           r.b(out.allow_borrow) && r.b(out.allow_copy);
+}
+
 } // namespace prisma::net

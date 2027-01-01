@@ -189,6 +189,69 @@ void SessionManager::send_cursor_update(bool visible, bool painting, float doc_x
     }
 }
 
+void SessionManager::send_brush_status(std::string_view brush_name, bool allow_borrow, bool allow_copy) {
+    if (!is_active()) return;
+    if (role_ == SessionRole::Client && !client_welcomed_) return;
+
+    BrushStatusMessage msg{};
+    msg.peer_id = local_peer_id_;
+    msg.brush_name = std::string(brush_name);
+    msg.allow_borrow = allow_borrow;
+    msg.allow_copy = allow_copy;
+    if (PeerInfo* self = find_peer_mut(local_peer_id_)) {
+        self->active_brush_name = msg.brush_name;
+        self->allow_brush_borrow = allow_borrow;
+        self->allow_brush_copy = allow_copy;
+    }
+
+    auto frame = encode_brush_status(msg);
+    if (role_ == SessionRole::HostP2P && server_) {
+        broadcast_to_all_clients(frame);
+    } else if (role_ == SessionRole::Client && client_) {
+        client_->send(std::move(frame));
+    }
+}
+
+uint64_t SessionManager::request_peer_brush(uint32_t target_peer_id, BrushShareMode mode) {
+    if (!is_active() || target_peer_id == 0 || target_peer_id == local_peer_id_) return 0;
+    if (role_ == SessionRole::Client && !client_welcomed_) return 0;
+    if (role_ == SessionRole::DedicatedServer) return 0;
+
+    BrushRequestMessage req{};
+    req.request_id = next_brush_req_id_++;
+    req.from_peer_id = local_peer_id_;
+    req.target_peer_id = target_peer_id;
+    req.mode = mode;
+
+    if (role_ == SessionRole::HostP2P && server_) {
+        auto it = peer_to_conn_.find(target_peer_id);
+        if (it == peer_to_conn_.end()) return 0;
+        server_->send(it->second, encode_brush_request(req));
+        return req.request_id;
+    }
+    if (role_ == SessionRole::Client && client_) {
+        client_->send(encode_brush_request(req));
+        return req.request_id;
+    }
+    return 0;
+}
+
+void SessionManager::send_brush_response(const BrushResponseMessage& resp) {
+    if (!is_active()) return;
+    if (role_ == SessionRole::Client && !client_welcomed_) return;
+
+    BrushResponseMessage out_msg = resp;
+    out_msg.from_peer_id = local_peer_id_;
+
+    if (role_ == SessionRole::HostP2P && server_) {
+        auto it = peer_to_conn_.find(out_msg.target_peer_id);
+        if (it == peer_to_conn_.end()) return;
+        server_->send(it->second, encode_brush_response(out_msg));
+    } else if (role_ == SessionRole::Client && client_) {
+        client_->send(encode_brush_response(out_msg));
+    }
+}
+
 SessionPollResult SessionManager::poll(prisma::Document& doc) {
     SessionPollResult res{};
     if (is_authority()) {
@@ -318,6 +381,19 @@ void SessionManager::poll_authority(prisma::Document& doc, SessionPollResult& ou
             server_->send(ev.conn_id, encode_welcome(welcome));
 
             broadcast_to_all_clients(encode_peer_joined(peer), ev.conn_id);
+            // Push existing peers' active brush info to the newcomer.
+            for (const auto& existing : peers_) {
+                if (existing.peer_id == pid) continue;
+                if (existing.active_brush_name.empty() && existing.allow_brush_borrow && existing.allow_brush_copy) {
+                    continue;
+                }
+                BrushStatusMessage bs{};
+                bs.peer_id = existing.peer_id;
+                bs.brush_name = existing.active_brush_name;
+                bs.allow_borrow = existing.allow_brush_borrow;
+                bs.allow_copy = existing.allow_brush_copy;
+                server_->send(ev.conn_id, encode_brush_status(bs));
+            }
             out.peers_changed = true;
             out.status_notice = peer.display_name + " joined the session";
             continue;
@@ -358,6 +434,53 @@ void SessionManager::poll_authority(prisma::Document& doc, SessionPollResult& ou
             uint64_t ts = 0;
             if (decode_ping_pong(ev.payload.data(), ev.payload.size(), ts)) {
                 server_->send(ev.conn_id, encode_ping_pong(MessageType::Pong, ts));
+            }
+        } else if (mtype == MessageType::BrushStatus) {
+            BrushStatusMessage bs{};
+            if (decode_brush_status(ev.payload.data(), ev.payload.size(), bs)) {
+                bs.peer_id = sender_pid; // Authority enforces true sender ID
+                if (PeerInfo* p = find_peer_mut(sender_pid)) {
+                    p->active_brush_name = bs.brush_name;
+                    p->allow_brush_borrow = bs.allow_borrow;
+                    p->allow_brush_copy = bs.allow_copy;
+                }
+                broadcast_to_all_clients(encode_brush_status(bs), ev.conn_id);
+                out.brush_status_changed = true;
+            }
+        } else if (mtype == MessageType::BrushRequest) {
+            BrushRequestMessage req{};
+            if (decode_brush_request(ev.payload.data(), ev.payload.size(), req)) {
+                req.from_peer_id = sender_pid; // Authority enforces true requester ID
+                if (role_ == SessionRole::HostP2P && req.target_peer_id == local_peer_id_) {
+                    out.brush_requests.push_back(std::move(req));
+                } else {
+                    auto tit = peer_to_conn_.find(req.target_peer_id);
+                    if (tit != peer_to_conn_.end()) {
+                        server_->send(tit->second, encode_brush_request(req));
+                    } else {
+                        BrushResponseMessage deny{};
+                        deny.request_id = req.request_id;
+                        deny.from_peer_id = req.target_peer_id;
+                        deny.target_peer_id = sender_pid;
+                        deny.mode = req.mode;
+                        deny.accepted = false;
+                        deny.reason = "Peer is no longer connected";
+                        server_->send(ev.conn_id, encode_brush_response(deny));
+                    }
+                }
+            }
+        } else if (mtype == MessageType::BrushResponse) {
+            BrushResponseMessage resp{};
+            if (decode_brush_response(ev.payload.data(), ev.payload.size(), resp)) {
+                resp.from_peer_id = sender_pid; // Authority enforces true sender ID
+                if (role_ == SessionRole::HostP2P && resp.target_peer_id == local_peer_id_) {
+                    out.brush_responses.push_back(std::move(resp));
+                } else {
+                    auto tit = peer_to_conn_.find(resp.target_peer_id);
+                    if (tit != peer_to_conn_.end()) {
+                        server_->send(tit->second, encode_brush_response(resp));
+                    }
+                }
             }
         }
     }
@@ -448,6 +571,27 @@ void SessionManager::poll_client(prisma::Document& doc, SessionPollResult& out) 
                         out.document_mutated = true;
                     }
                 }
+            }
+        } else if (mtype == MessageType::BrushStatus) {
+            BrushStatusMessage bs{};
+            if (decode_brush_status(ev.payload.data(), ev.payload.size(), bs) &&
+                bs.peer_id != local_peer_id_) {
+                if (PeerInfo* p = find_peer_mut(bs.peer_id)) {
+                    p->active_brush_name = bs.brush_name;
+                    p->allow_brush_borrow = bs.allow_borrow;
+                    p->allow_brush_copy = bs.allow_copy;
+                    out.brush_status_changed = true;
+                }
+            }
+        } else if (mtype == MessageType::BrushRequest) {
+            BrushRequestMessage req{};
+            if (decode_brush_request(ev.payload.data(), ev.payload.size(), req)) {
+                out.brush_requests.push_back(std::move(req));
+            }
+        } else if (mtype == MessageType::BrushResponse) {
+            BrushResponseMessage resp{};
+            if (decode_brush_response(ev.payload.data(), ev.payload.size(), resp)) {
+                out.brush_responses.push_back(std::move(resp));
             }
         }
     }

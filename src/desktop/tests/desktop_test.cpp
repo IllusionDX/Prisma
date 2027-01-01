@@ -1823,6 +1823,99 @@ TEST_CASE("Multiplayer SessionCode parsing and authoritative P2P WebSocket strok
     CHECK((cli_px & 0xFFu) < 40u);          // R low
     CHECK(((cli_px >> 16) & 0xFFu) > 220u); // B high
 
+    // Brush status presence + Borrow (transient) + Copy (persistent) over PNET
+    host.send_brush_status("Host Custom Ink", true, true);
+    bool status_seen = false;
+    for (int i = 0; i < 100 && !status_seen; ++i) {
+        host.poll(host_tab.doc);
+        const auto cr = client.poll(client_tab.doc);
+        if (cr.brush_status_changed) status_seen = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(status_seen);
+    bool found_host_brush = false;
+    for (const auto& p : client.peers()) {
+        if (p.peer_id == host.local_peer_id() && p.active_brush_name == "Host Custom Ink") {
+            found_host_brush = true;
+        }
+    }
+    CHECK(found_host_brush);
+
+    // Client requests to BORROW host's brush; host replies with real .ptl bytes
+    BrushPreset host_brush{};
+    host_brush.id = "host.custom.ink";
+    host_brush.name = "Host Custom Ink";
+    host_brush.size_px = 42.0f;
+    host_brush.hardness = 0.65f;
+    host_brush.tip_id = "custom:host.custom.ink";
+    host_brush.tip.width = 8;
+    host_brush.tip.height = 8;
+    host_brush.tip.alpha.assign(64u, 180u);
+
+    const uint64_t borrow_req_id =
+        client.request_peer_brush(host.local_peer_id(), BrushShareMode::Borrow);
+    REQUIRE(borrow_req_id != 0);
+
+    bool host_got_req = false;
+    for (int i = 0; i < 100 && !host_got_req; ++i) {
+        const auto hr = host.poll(host_tab.doc);
+        client.poll(client_tab.doc);
+        if (!hr.brush_requests.empty()) {
+            const auto& req = hr.brush_requests.front();
+            CHECK(req.from_peer_id == client.local_peer_id());
+            CHECK(req.mode == BrushShareMode::Borrow);
+            BrushResponseMessage resp{};
+            resp.request_id = req.request_id;
+            resp.target_peer_id = req.from_peer_id;
+            resp.mode = req.mode;
+            resp.brush_name = host_brush.name;
+            resp.accepted = export_brush_ptl_bytes(host_brush, resp.ptl_bytes);
+            REQUIRE(resp.accepted);
+            host.send_brush_response(resp);
+            host_got_req = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(host_got_req);
+
+    BrushLibrary cli_lib{};
+    build_default_brush_library(cli_lib);
+    bool cli_got_resp = false;
+    for (int i = 0; i < 100 && !cli_got_resp; ++i) {
+        host.poll(host_tab.doc);
+        const auto cr = client.poll(client_tab.doc);
+        if (!cr.brush_responses.empty()) {
+            const auto& resp = cr.brush_responses.front();
+            REQUIRE(resp.accepted);
+            CHECK(resp.from_peer_id == host.local_peer_id());
+            CHECK(resp.mode == BrushShareMode::Borrow);
+            std::vector<std::string> added;
+            REQUIRE(import_ptl_bytes_into_library(resp.ptl_bytes, cli_lib, true, &added));
+            REQUIRE(added.size() == 1);
+            const int idx = cli_lib.find_preset_index(added[0]);
+            REQUIRE(idx >= 0);
+            const auto& bp = cli_lib.presets[static_cast<size_t>(idx)];
+            CHECK(bp.is_transient);
+            CHECK(bp.name == "Host Custom Ink");
+            CHECK(bp.size_px == Approx(42.0f));
+            CHECK(bp.tip.valid());
+            CHECK(bp.tip.alpha[0] == 180u);
+            cli_got_resp = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(cli_got_resp);
+
+    // Transient borrowed brushes must NOT persist when saving prisma.db
+    const auto tmp_db = std::filesystem::temp_directory_path() / "prisma_net_transient_test.db";
+    std::error_code tec;
+    std::filesystem::remove(tmp_db, tec);
+    REQUIRE(save_brush_library_db(cli_lib, tmp_db));
+    BrushLibrary reloaded{};
+    REQUIRE(load_brush_library_db(reloaded, tmp_db));
+    CHECK(reloaded.find_preset_index("host.custom.ink") < 0);
+    std::filesystem::remove(tmp_db, tec);
+
     client.stop();
     host.stop();
 }

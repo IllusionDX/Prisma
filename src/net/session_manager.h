@@ -47,8 +47,11 @@ struct SessionPollResult {
     bool document_mutated = false;  // True when one or more remote ops were applied to Document
     bool peers_changed = false;
     bool cursors_changed = false;
+    bool brush_status_changed = false;
     bool disconnected = false;
     std::string status_notice;
+    std::vector<BrushRequestMessage> brush_requests;
+    std::vector<BrushResponseMessage> brush_responses;
 };
 
 // Unified authoritative session manager supporting both Host-Authoritative P2P
@@ -96,6 +99,16 @@ public:
     // Broadcasts ephemeral local cursor presence (throttled internally to ~30 Hz).
     void send_cursor_update(bool visible, bool painting, float doc_x, float doc_y, float radius_px);
 
+    // Broadcasts the local peer's active brush name and sharing policy (borrow/copy).
+    void send_brush_status(std::string_view brush_name, bool allow_borrow, bool allow_copy);
+
+    // Requests another connected peer's current brush as a portable .ptl payload.
+    // Returns a nonzero request_id on dispatch, or 0 if offline or targeting self/invalid peer.
+    uint64_t request_peer_brush(uint32_t target_peer_id, BrushShareMode mode);
+
+    // Sends a reply (accepted with .ptl bytes, or denied with reason) to a BrushRequest.
+    void send_brush_response(const BrushResponseMessage& resp);
+
     // Pumps incoming network events on the UI/document thread and applies authoritative remote ops.
     SessionPollResult poll(prisma::Document& doc);
 
@@ -116,6 +129,7 @@ private:
     uint32_t next_peer_id_ = 2;
     uint64_t current_seq_ = 0;
     uint64_t next_client_op_id_ = 1;
+    uint64_t next_brush_req_id_ = 1;
     bool client_welcomed_ = false;
 
     std::string session_name_;

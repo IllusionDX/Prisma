@@ -27,8 +27,16 @@ enum class MessageType : uint8_t {
     CursorUpdate = 6,  // Bidirectional ephemeral cursor/tool presence (unsequenced)
     OpProposal   = 7,  // Client -> Authority: client_op_id + SessionOp
     OpCommit     = 8,  // Authority -> All: monotonic seq + author_peer_id + client_op_id + SessionOp
-    Ping         = 9,  // Keepalive / RTT probe
-    Pong         = 10  // Keepalive / RTT reply
+    Ping          = 9,  // Keepalive / RTT probe
+    Pong          = 10, // Keepalive / RTT reply
+    BrushRequest  = 11, // Peer -> Authority -> Target: request target's current brush (.ptl bytes)
+    BrushResponse = 12, // Target -> Authority -> Requester: accept/deny + .ptl payload
+    BrushStatus   = 13  // Peer -> Authority -> All: ephemeral active brush name & sharing flags
+};
+
+enum class BrushShareMode : uint8_t {
+    Borrow = 0, // Temporary session use; not persisted to the requester's library
+    Copy   = 1  // Permanent copy imported into the requester's library
 };
 
 enum class OperationKind : uint8_t {
@@ -104,12 +112,15 @@ struct PeerInfo {
     bool is_host = false;
     std::string display_name;
 
-    // Ephemeral presence state (updated via CursorUpdate, not persisted in op log)
+    // Ephemeral presence state (updated via CursorUpdate / BrushStatus, not persisted in op log)
     bool cursor_visible = false;
     float cursor_doc_x = 0.0f;
     float cursor_doc_y = 0.0f;
     float cursor_radius_px = 12.0f;
     bool cursor_painting = false;
+    std::string active_brush_name;
+    bool allow_brush_borrow = true;
+    bool allow_brush_copy = true;
 };
 
 struct HelloMessage {
@@ -147,6 +158,31 @@ struct OpCommitMessage {
     uint32_t author_peer_id = 0;
     uint64_t client_op_id = 0;
     SessionOp op{};
+};
+
+struct BrushRequestMessage {
+    uint64_t request_id = 0;
+    uint32_t from_peer_id = 0;
+    uint32_t target_peer_id = 0;
+    BrushShareMode mode = BrushShareMode::Borrow;
+};
+
+struct BrushResponseMessage {
+    uint64_t request_id = 0;
+    uint32_t from_peer_id = 0;
+    uint32_t target_peer_id = 0;
+    BrushShareMode mode = BrushShareMode::Borrow;
+    bool accepted = false;
+    std::string brush_name;
+    std::string reason;
+    std::vector<uint8_t> ptl_bytes;
+};
+
+struct BrushStatusMessage {
+    uint32_t peer_id = 0;
+    std::string brush_name;
+    bool allow_borrow = true;
+    bool allow_copy = true;
 };
 
 // Shareable session code supporting Cloudflare Quick Tunnels, direct LAN, and future hosted servers:
@@ -206,6 +242,15 @@ bool decode_op_commit(const uint8_t* data, size_t size, OpCommitMessage& out);
 
 std::vector<uint8_t> encode_ping_pong(MessageType kind, uint64_t timestamp_us);
 bool decode_ping_pong(const uint8_t* data, size_t size, uint64_t& out_timestamp_us);
+
+std::vector<uint8_t> encode_brush_request(const BrushRequestMessage& msg);
+bool decode_brush_request(const uint8_t* data, size_t size, BrushRequestMessage& out);
+
+std::vector<uint8_t> encode_brush_response(const BrushResponseMessage& msg);
+bool decode_brush_response(const uint8_t* data, size_t size, BrushResponseMessage& out);
+
+std::vector<uint8_t> encode_brush_status(const BrushStatusMessage& msg);
+bool decode_brush_status(const uint8_t* data, size_t size, BrushStatusMessage& out);
 
 bool peek_message_type(const uint8_t* data, size_t size, MessageType& out_type, uint16_t* out_version = nullptr);
 

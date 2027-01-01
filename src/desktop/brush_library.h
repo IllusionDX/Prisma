@@ -102,6 +102,7 @@ struct BrushPreset {
     std::string shortcut_key;
     bool favorite = false;
     bool is_builtin = false;
+    bool is_transient = false; // Session-borrowed brush; kept in memory and not saved to prisma.db
     bool is_fill_preset = false;
     int fill_tolerance = 32;
     std::string engine_id = "prisma.classic";

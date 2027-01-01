@@ -79,24 +79,81 @@ void build_session_dialog(Div& card, StudioAppState& st, DocumentTab*,
             );
         }
 
-        auto peers_box = div().flex().flex_col().w_full().gap(3.0f).p(8.0f).rounded(3.0f)
+        auto peers_box = div().flex().flex_col().w_full().gap(4.0f).p(8.0f).rounded(3.0f)
             .bg(pal.bg_recessed).border_1(pal.border_hairline)
             .child(text("Connected Peers (" + std::to_string(sm.peers().size()) + ")").size(10.5f).color(pal.text_dim));
         for (const auto& p : sm.peers()) {
-            const std::string tag = p.is_host ? " [Host]" : (p.peer_id == sm.local_peer_id() ? " [You]" : "");
-            peers_box.child(
-                div().flex().flex_row().w_full().items_center().gap(6.0f).py(2.0f)
-                    .child(div().size(8).rounded(4.0f).bg(rgb(p.accent_rgb)))
-                    .child(text(p.display_name + tag).size(11.5f).color(pal.text))
-            );
+            const bool is_self = (p.peer_id == sm.local_peer_id());
+            const std::string tag = p.is_host ? " [Host]" : (is_self ? " [You]" : "");
+            auto row = div().flex().flex_row().w_full().items_center().justify_between().gap(6.0f).py(2.0f)
+                .child(
+                    div().flex().flex_row().items_center().gap(6.0f).min_w(0).flex_1()
+                        .child(div().size(8).rounded(4.0f).bg(rgb(p.accent_rgb)))
+                        .child(
+                            div().flex().flex_col().min_w(0)
+                                .child(text(p.display_name + tag).size(11.5f).color(pal.text))
+                                .child(text(p.active_brush_name.empty()
+                                                ? "Brush: -"
+                                                : ("Brush: " + p.active_brush_name))
+                                           .size(10.0f).color(pal.text_dim))
+                        )
+                );
+            if (!is_self) {
+                const uint32_t target_pid = p.peer_id;
+                const std::string pname = p.display_name;
+                auto actions = div().flex().flex_row().items_center().gap(4.0f);
+                if (p.allow_brush_borrow) {
+                    const std::string bid = "sess-borrow-" + std::to_string(target_pid);
+                    actions.child(modal_action_btn(bid.c_str(), "Borrow", false, pal,
+                        [&st, target_pid, pname](Window& w) {
+                            if (st.session_mgr.request_peer_brush(target_pid, BrushShareMode::Borrow) != 0) {
+                                st.status_message = "Requested to borrow brush from " + pname;
+                            }
+                            w.notify();
+                        }));
+                }
+                if (p.allow_brush_copy) {
+                    const std::string cid = "sess-copy-" + std::to_string(target_pid);
+                    actions.child(modal_action_btn(cid.c_str(), "Copy", false, pal,
+                        [&st, target_pid, pname](Window& w) {
+                            if (st.session_mgr.request_peer_brush(target_pid, BrushShareMode::Copy) != 0) {
+                                st.status_message = "Requested to copy brush from " + pname;
+                            }
+                            w.notify();
+                        }));
+                }
+                row.child(std::move(actions));
+            }
+            peers_box.child(std::move(row));
         }
         body.child(std::move(peers_box));
+
+        auto share_toggle = [&](const char* id, const char* label, bool& flag) {
+            return div().id(id).flex().flex_row().w_full().items_center().justify_between()
+                .px(8.0f).py(5.0f).rounded(2.0f).bg(pal.bg_recessed).border_1(pal.border_hairline)
+                .cursor_pointer()
+                .child(text(label).size(11.0f).color(pal.text_muted))
+                .child(text(flag ? "On" : "Off").size(10.5f).color(flag ? rgb(0x30A46C) : pal.text_dim))
+                .on_click([&st, &flag](ClickEvent&, Window& w) {
+                    flag = !flag;
+                    st.session_mgr.send_brush_status(st.current_preset().name,
+                                                     st.share_allow_borrow,
+                                                     st.share_allow_copy);
+                    w.notify();
+                });
+        };
+        body.child(
+            div().flex().flex_col().w_full().gap(4.0f)
+                .child(share_toggle("sess-allow-borrow", "Allow others to borrow my brush", st.share_allow_borrow))
+                .child(share_toggle("sess-allow-copy", "Allow others to copy my brush", st.share_allow_copy))
+        );
 
         body.child(
             div().flex().flex_row().w_full().justify_end().gap(6.0f).pt(4.0f)
                 .child(modal_action_btn("sess-close", "Close", false, pal, [dismiss](Window&) { dismiss(); }))
                 .child(modal_action_btn("sess-stop", is_host ? "Stop Hosting" : "Disconnect", true, pal, [&st](Window& w) {
                     st.session_mgr.stop();
+                    st.cleanup_transient_brushes();
                     st.recording_net_stroke = false;
                     st.status_message = "Live session closed";
                     w.notify();

@@ -10,9 +10,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -1063,6 +1065,7 @@ bool write_folders_and_presets(sqlite3* db, const std::vector<BrushFolder>& fold
 
     for (size_t i = 0; i < presets.size(); ++i) {
         const auto& p = presets[i];
+        if (!is_ptl && p.is_transient) continue;
         const std::string eid = p.engine_id.empty() ? std::string(kClassicEngineId) : p.engine_id;
         const int ever = p.engine_version > 0 ? p.engine_version : kClassicEngineVersion;
 
@@ -1567,6 +1570,66 @@ bool import_ptl_into_library(const std::filesystem::path& ptl_path,
     }
 
     if (report) *report = std::move(loaded);
+    return true;
+}
+
+namespace {
+std::atomic<uint64_t> g_tmp_ptl_seq{1};
+
+std::filesystem::path make_temp_ptl_path() {
+    const uint64_t seq = g_tmp_ptl_seq.fetch_add(1, std::memory_order_relaxed);
+    return std::filesystem::temp_directory_path() /
+           ("prisma_net_brush_" + std::to_string(seq) + ".ptl");
+}
+} // namespace
+
+bool export_brush_ptl_bytes(const BrushPreset& preset,
+                            std::vector<uint8_t>& out_bytes,
+                            const PtlMetadata& meta) {
+    out_bytes.clear();
+    const auto tmp = make_temp_ptl_path();
+    std::error_code ec;
+    const bool exported = export_brush_ptl(preset, tmp, meta);
+    if (exported) {
+        std::ifstream ifs(tmp, std::ios::binary | std::ios::ate);
+        if (ifs) {
+            const auto sz = ifs.tellg();
+            if (sz > 0) {
+                ifs.seekg(0, std::ios::beg);
+                out_bytes.resize(static_cast<size_t>(sz));
+                ifs.read(reinterpret_cast<char*>(out_bytes.data()), sz);
+            }
+        }
+    }
+    std::filesystem::remove(tmp, ec);
+    return exported && !out_bytes.empty();
+}
+
+bool import_ptl_bytes_into_library(const std::vector<uint8_t>& bytes,
+                                   BrushLibrary& lib,
+                                   bool mark_transient,
+                                   std::vector<std::string>* out_added_ids,
+                                   PtlLoadResult* report) {
+    if (bytes.empty()) return false;
+    const auto tmp = make_temp_ptl_path();
+    std::error_code ec;
+    {
+        std::ofstream ofs(tmp, std::ios::binary | std::ios::trunc);
+        if (!ofs) return false;
+        ofs.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
+    }
+    const size_t before = lib.presets.size();
+    const bool ok = import_ptl_into_library(tmp, lib, report);
+    std::filesystem::remove(tmp, ec);
+    if (!ok) return false;
+    for (size_t i = before; i < lib.presets.size(); ++i) {
+        if (mark_transient) {
+            lib.presets[i].is_transient = true;
+            lib.presets[i].folder_id.clear();
+        }
+        if (out_added_ids) out_added_ids->push_back(lib.presets[i].id);
+    }
     return true;
 }
 
