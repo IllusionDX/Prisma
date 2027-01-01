@@ -1038,11 +1038,15 @@ void Painter::stampShape(const Dab &dab) {
         if (antiOverflowActive_)
             dabMask_.clipToRegion(antiOverflowAllowed_);
         const float deposit = effective.flow;
-        effective.flow = 1.0f;
+        // A textured dab hands its flow to the stamp: the pattern reads the coverage already
+        // scaled by it (the style's rate), so the deposit must not be applied a second time.
+        const bool textured = brush.texture.valid() && brush.textureDepth > 0.0f &&
+                              effective.textureDepth > 0.0f;
+        effective.flow = textured ? deposit : 1.0f;
         const IntRect r = engine_->dab(effective);
         if (r.empty()) return;
         if (mixPlaneActive_) wetMixPlane(r, dabColor);
-        if (accumulateDeposit(r, deposit)) {
+        if (accumulateDeposit(r, textured ? 1.0f : deposit)) {
             target_->markDirty(r.x0, r.y0, r.x1, r.y1);
             if (mixPlaneActive_)
                 target_->commitLiveColour(target_->activeIndex(), dabMask_, mixPlane_,
