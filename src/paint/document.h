@@ -147,6 +147,7 @@ public:
                                  uint32_t color, bool erase,
                                  const float* inks) override;
     void beginStroke(int layer) override { beginSurface(layer); }
+    void revertStroke() override { revertSurface(); }
     void endStroke() override { endSurface(); }
     void commitLive(int layer, const StrokeMask& mask, uint32_t color, bool erase,
                     const float* inks, BlendMode blend) override;
@@ -350,6 +351,7 @@ public:
     // whole stroke is, and the writes show at once; a stroke committed in one call
     // without opening still records a step of its own.
     void beginSurface(int layerIndex);
+    void revertSurface();
     void endSurface();
 
     // Every edit above records a step, so the layer stack and the pixels are both

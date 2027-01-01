@@ -425,6 +425,33 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.inRatio = float(variant.number("BrushInRatio", 0.0));
     out.outLength = float(variant.number("BrushOutLength", 0.0));
     out.outRatio = float(variant.number("BrushOutRatio", 0.0));
+    out.inOutType = std::clamp(int(variant.number("BrushInOutType", 0.0)), 0, 2);
+    out.inOutBySpeed = variant.number("BrushInOutBySpeed", 0.0) != 0.0;
+    {
+        const std::vector<uint8_t> targetBlob = variant.blob("BrushInOutTarget");
+        if (targetBlob.size() >= 12) {
+            const uint32_t headerSize = bigEndian32(&targetBlob[0]);
+            const uint32_t count = bigEndian32(&targetBlob[4]);
+            const uint32_t recSize = bigEndian32(&targetBlob[8]);
+            if (headerSize >= 12 && recSize >= 12) {
+                for (uint32_t i = 0; i < count; ++i) {
+                    const size_t off = size_t(headerSize) + size_t(i) * size_t(recSize);
+                    if (off + 12 > targetBlob.size()) break;
+                    const uint32_t propId = bigEndian32(&targetBlob[off]);
+                    const uint32_t enabled = bigEndian32(&targetBlob[off + 4]);
+                    const int32_t minPct = int32_t(bigEndian32(&targetBlob[off + 8]));
+                    const float minFrac = float(std::clamp(double(minPct) / 100.0, 0.0, 1.0));
+                    if (propId == 0x3fdu) {
+                        out.inOutSize = (enabled != 0);
+                        out.inOutSizeMin = minFrac;
+                    } else if (propId == 0x43au) {
+                        out.inOutFlow = (enabled != 0);
+                        out.inOutFlowMin = minFrac;
+                    }
+                }
+            }
+        }
+    }
     // The watercolor model, read whole: the engine has the mixing, so what the file says
     // about it is what the brush paints with.
     out.useWaterColor = variant.number("BrushUseWaterColor", 0.0) != 0.0;

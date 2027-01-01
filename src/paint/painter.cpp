@@ -64,6 +64,10 @@ RasterStats Painter::rasterStats() const {
     return raster_ ? raster_->stats() : RasterStats{};
 }
 
+bool Painter::painted() const {
+    return !mask_.bounds().empty() || (raster_ && raster_->hasResidentGpuStrokeMask());
+}
+
 void Painter::syncMaskToHost() {
     if (active_ && !buildUp_ && raster_) {
         raster_->syncToHost(mask_);
@@ -117,7 +121,20 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
     distance_ = 0.0f;
     direction_ = 0.0f;
     random_ = 0.5f;
+    strokeRngSeed_ = rng_;
     dabIndex_ = 0;
+    recordedDabs_.clear();
+    rawSampleArcs_.clear();
+    dabArc_ = 0.0f;
+    prevDabX_ = x;
+    prevDabY_ = y;
+    hasPrevDab_ = false;
+    inOutReplay_ = false;
+    inOutFactor_ = 1.0f;
+    inOutLiveLen_ = (needsInOutReplay() && brush.startEnabled && brush.startEndType == 0)
+                        ? brush.startLength
+                        : 0.0f;
+    if (needsInOutReplay()) rawSampleArcs_.push_back(0.0f);
     pickupValid_ = false;
     tripleValid_ = false;
     pickupR_ = pickupG_ = pickupB_ = pickupA_ = 0.0f;
@@ -290,6 +307,7 @@ void Painter::finish() {
             pendingDabs_.clear();
             stroke_.flush([this](float sp) { return spacingFor(sp); },
                           [&](float sx, float sy, float sp) { emitDabsAt(sx, sy, sp, true); });
+            if (needsInOutReplay()) replayInOutStroke();
             flushDabBatch();
             const bool allowGpuCommit = !(brush.watercolorEdge && !erase_) &&
                                         !brush.dualBrushEnabled &&
@@ -310,7 +328,12 @@ void Painter::finish() {
         } else {
             stroke_.flush([this](float sp) { return spacingFor(sp); },
                           [&](float sx, float sy, float sp) { emitDabsAt(sx, sy, sp, false); });
+            if (needsInOutReplay()) replayInOutStroke();
         }
+        recordedDabs_.clear();
+        rawSampleArcs_.clear();
+        inOutReplay_ = false;
+        inOutFactor_ = 1.0f;
     } else {
         flushSamples();
     }
@@ -374,7 +397,10 @@ void Painter::feed(const PenFilter::Sample &s) {
     // The stroke remembers how far it has come and which way it is going, for a
     // curve that wants distance or direction.
     distance_ += step;
-    if (step > 0.0f) direction_ = std::atan2(dy, dx) / kTwoPi + 0.5f;   // 0..1, a full turn
+    if (step > 0.0f) {
+        direction_ = std::atan2(dy, dx) / kTwoPi + 0.5f;   // 0..1, a full turn
+        if (!inOutReplay_ && needsInOutReplay()) rawSampleArcs_.push_back(distance_);
+    }
     lastX_ = s.x;
     lastY_ = s.y;
     lastTime_ = s.time;
@@ -392,13 +418,132 @@ void Painter::feed(const PenFilter::Sample &s) {
 // linear tail began thinning the moment it was born and read as a step where it
 // met the body - and steepens as it runs out, which is where a steep edge
 // cannot be seen: it is a point.
-float Painter::startEnvelope() const {
-    if (brush.startEndTarget == 0 || !brush.startEnabled || brush.startLength <= 0.5f)
-        return 1.0f;
-    float len = brush.startLength;
-    if (brush.startEndBySpeed)
-        len *= (0.5f + speed_ * 1.5f);
-    return std::clamp(distance_ / std::max(1.0f, len), 0.05f, 1.0f);
+bool Painter::needsInOutReplay() const {
+    return brush.startEndTarget != 0 && brush.startEndType != 2 &&
+           (brush.startEnabled || brush.endEnabled) && !erase_;
+}
+
+float Painter::inOutFactor() const {
+    if (inOutReplay_) return inOutFactor_;
+    if (inOutLiveLen_ <= 0.5f || dabArc_ >= inOutLiveLen_) return 1.0f;
+    constexpr float kHalfPi = 1.57079632679489661923f;
+    return std::sin(std::clamp(dabArc_ / inOutLiveLen_, 0.0f, 1.0f) * kHalfPi);
+}
+
+float Painter::inOutSizeFactor() const {
+    if ((brush.startEndTarget & 1) == 0 || !needsInOutReplay()) return 1.0f;
+    const float lo = std::clamp(brush.startEndSizeMin, 0.0f, 1.0f);
+    return lo + (1.0f - lo) * inOutFactor();
+}
+
+float Painter::inOutFlowFactor() const {
+    if ((brush.startEndTarget & 2) == 0 || !needsInOutReplay()) return 1.0f;
+    const float lo = std::clamp(brush.startEndFlowMin, 0.0f, 1.0f);
+    return lo + (1.0f - lo) * inOutFactor();
+}
+
+// Re-emits the recorded stroke with exact start and end sine envelopes once the total arc
+// length is known. Lengths in ratio mode, proportional clamping when start + end exceeds
+// the stroke, and pointer-sample-count speed capping all require the complete stroke.
+void Painter::replayInOutStroke() {
+    if (recordedDabs_.size() < 2 || !target_) return;
+    const float totalLen = recordedDabs_.back().arc;
+    if (totalLen <= 0.0f) return;
+
+    float inLen = 0.0f;
+    float outLen = 0.0f;
+    if (brush.startEndType == 1) {
+        if (brush.startEnabled) inLen = std::clamp(brush.startRatio, 0.0f, 1.0f) * totalLen;
+        if (brush.endEnabled) outLen = std::clamp(brush.endRatio, 0.0f, 1.0f) * totalLen;
+    } else {
+        if (brush.startEnabled) inLen = std::max(0.0f, brush.startLength);
+        if (brush.endEnabled) outLen = std::max(0.0f, brush.endLength);
+    }
+
+    if (brush.startEndBySpeed && rawSampleArcs_.size() >= 2) {
+        const size_t n = rawSampleArcs_.size();
+        const float rawTotal = rawSampleArcs_.back();
+        if (inLen > 0.0f) {
+            const int maxIn = int(inLen * 0.04f);
+            float d = 0.0f;
+            for (size_t k = 1; k < n; ++k) {
+                d = rawSampleArcs_[k];
+                if (d >= inLen || int(k) >= maxIn) break;
+            }
+            inLen = std::min(inLen, d);
+        }
+        if (outLen > 0.0f) {
+            const int maxOut = int(outLen * 0.04f);
+            float d = 0.0f;
+            for (size_t k = 1; k < n; ++k) {
+                d = rawTotal - rawSampleArcs_[n - 1 - k];
+                if (d >= outLen || int(k) >= maxOut) break;
+            }
+            outLen = std::min(outLen, d);
+        }
+    }
+
+    if (inLen + outLen > totalLen && (inLen + outLen) > 0.0f) {
+        const float k = totalLen / (inLen + outLen);
+        inLen *= k;
+        outLen *= k;
+    }
+
+    if (!brush.endEnabled && brush.startEndType == 0 && !brush.startEndBySpeed &&
+        std::fabs(inLen - inOutLiveLen_) <= 1e-4f)
+        return;
+
+    if (!buildUp_) {
+        pendingDabs_.clear();
+        mask_.reset(target_->width(), target_->height());
+        if (brush.dualBrushEnabled)
+            dualMask_.reset(target_->width(), target_->height());
+        if (raster_) {
+            raster_->discardStroke();
+            raster_->beginStroke();
+        }
+    } else {
+        target_->revertStroke();
+        dabMask_.reset(target_->width(), target_->height());
+        deposit_.resize(target_->width(), target_->height());
+        if (mixPlaneActive_) mixPlane_.resize(target_->width(), target_->height());
+        pickupValid_ = false;
+        tripleValid_ = false;
+        pickupR_ = pickupG_ = pickupB_ = pickupA_ = 0.0f;
+        pickupTime_ = startTime_;
+    }
+
+    constexpr float kHalfPi = 1.57079632679489661923f;
+    rng_ = strokeRngSeed_;
+    dabIndex_ = 0;
+    lastRadius_ = 0.0f;
+    taperFade_ = false;
+    inOutReplay_ = true;
+
+    for (const InOutNode &node : recordedDabs_) {
+        lastTime_ = node.time;
+        speed_ = node.speed;
+        direction_ = node.direction;
+        tiltX01_ = node.tiltX;
+        tiltY01_ = node.tiltY;
+        rotation01_ = node.rotation;
+        wheel01_ = node.wheel;
+        distance_ = node.arc;
+        dabArc_ = node.arc;
+
+        float f = 1.0f;
+        if (inLen > 0.5f && node.arc < inLen)
+            f = std::min(f, std::sin(std::clamp(node.arc / inLen, 0.0f, 1.0f) * kHalfPi));
+        const float fromEnd = totalLen - node.arc;
+        if (outLen > 0.5f && fromEnd < outLen)
+            f = std::min(f, std::sin(std::clamp(fromEnd / outLen, 0.0f, 1.0f) * kHalfPi));
+        inOutFactor_ = f;
+
+        emitDabsAt(node.x, node.y, node.pressure, !buildUp_);
+    }
+
+    inOutReplay_ = false;
+    inOutFactor_ = 1.0f;
 }
 
 float Painter::radiusFor(float pressure) const {
@@ -407,8 +552,7 @@ float Painter::radiusFor(float pressure) const {
         float r = dynamics.empty(DynParam::Size)
                       ? half
                       : half * dynamics.factor(DynParam::Size, readingsFor(pressure));
-        if (brush.startEndTarget == 1 || brush.startEndTarget == 3)
-            r *= startEnvelope();
+        r *= inOutSizeFactor();
         if (brush.atLeastOnePixel && r > 0.0f && r < 0.5f)
             r = 0.5f;
         return r;
@@ -641,9 +785,7 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     const float density = dynamics.empty(DynParam::Opacity)
                               ? 1.0f
                               : dynamics.factor(DynParam::Opacity, readings);
-    float flow = density * brush.opacity * brush.flow;
-    if (brush.startEndTarget == 2 || brush.startEndTarget == 3)
-        flow *= startEnvelope();
+    float flow = density * brush.opacity * brush.flow * inOutFlowFactor();
     // Adjust by interval: below a third of a radius the dab's flow follows the interval
     // (three times the spacing fraction) and the flattening widens it back by the aspect.
     // Adjust by interval: scales flow down below a third of a radius and compensates for
@@ -989,6 +1131,15 @@ void Painter::stampDualAt(float x, float y, float pressure) {
 }
 
 void Painter::emitDabsAt(float x, float y, float pressure, bool collectBatch) {
+    if (!inOutReplay_ && needsInOutReplay()) {
+        if (hasPrevDab_)
+            dabArc_ += float(std::hypot(x - prevDabX_, y - prevDabY_));
+        prevDabX_ = x;
+        prevDabY_ = y;
+        hasPrevDab_ = true;
+        recordedDabs_.push_back(InOutNode{x, y, pressure, lastTime_, speed_, direction_,
+                                          tiltX01_, tiltY01_, rotation01_, wheel01_, dabArc_});
+    }
     if (brush.dualBrushEnabled)
         stampDualAt(x, y, pressure);
 

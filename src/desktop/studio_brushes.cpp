@@ -906,11 +906,16 @@ uint64_t BrushPreset::preview_hash() const noexcept {
 
     fnv1a_val(h, is_eraser);
     fnv1a_val(h, start_end_target);
+    fnv1a_val(h, start_end_type);
     fnv1a_val(h, start_enabled);
     fnv1a_val(h, start_length);
+    fnv1a_val(h, start_ratio);
     fnv1a_val(h, end_enabled);
     fnv1a_val(h, end_length);
+    fnv1a_val(h, end_ratio);
     fnv1a_val(h, start_end_by_speed);
+    fnv1a_val(h, start_end_size_min);
+    fnv1a_val(h, start_end_flow_min);
     return h;
 }
 
@@ -1091,11 +1096,16 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     b.postCorrectionStrength = std::clamp(bp.post_correction_strength, 0, 5);
 
     b.startEndTarget = std::clamp(bp.start_end_target, 0, 3);
+    b.startEndType = std::clamp(bp.start_end_type, 0, 2);
     b.startEnabled = bp.start_enabled;
-    b.startLength = std::clamp(bp.start_length, 2.0f, 400.0f);
+    b.startLength = std::clamp(bp.start_length, 0.0f, 400.0f);
+    b.startRatio = std::clamp(bp.start_ratio, 0.0f, 1.0f);
     b.endEnabled = bp.end_enabled;
-    b.endLength = std::clamp(bp.end_length, 2.0f, 400.0f);
+    b.endLength = std::clamp(bp.end_length, 0.0f, 400.0f);
+    b.endRatio = std::clamp(bp.end_ratio, 0.0f, 1.0f);
     b.startEndBySpeed = bp.start_end_by_speed;
+    b.startEndSizeMin = std::clamp(bp.start_end_size_min, 0.0f, 1.0f);
+    b.startEndFlowMin = std::clamp(bp.start_end_flow_min, 0.0f, 1.0f);
 
     painter.tip = bp.tip;
     painter.dualTip = bp.dual_tip;
@@ -1393,11 +1403,16 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
                 {"postCorrection", p.post_correction},
                 {"postCorrectionStrength", p.post_correction_strength},
                 {"startEndTarget", p.start_end_target},
+                {"startEndType", p.start_end_type},
                 {"startEnabled", p.start_enabled},
                 {"startLength", p.start_length},
+                {"startRatio", p.start_ratio},
                 {"endEnabled", p.end_enabled},
                 {"endLength", p.end_length},
+                {"endRatio", p.end_ratio},
                 {"startEndBySpeed", p.start_end_by_speed},
+                {"startEndSizeMin", p.start_end_size_min},
+                {"startEndFlowMin", p.start_end_flow_min},
                 {"antiOverflow", p.anti_overflow},
                 {"antiOverflowTolerance", p.anti_overflow_tolerance},
                 {"visibility", serialize_visibility_json(p.visibility)}
@@ -1594,11 +1609,16 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.post_correction_strength = std::clamp(pj.value("postCorrectionStrength", bp.post_correction_strength), 0, 5);
 
                 bp.start_end_target = std::clamp(pj.value("startEndTarget", bp.start_end_target), 0, 3);
+                bp.start_end_type = std::clamp(pj.value("startEndType", bp.start_end_type), 0, 2);
                 bp.start_enabled = pj.value("startEnabled", bp.start_enabled);
-                bp.start_length = std::clamp(pj.value("startLength", bp.start_length), 2.0f, 400.0f);
+                bp.start_length = std::clamp(pj.value("startLength", bp.start_length), 0.0f, 400.0f);
+                bp.start_ratio = std::clamp(pj.value("startRatio", bp.start_ratio), 0.0f, 1.0f);
                 bp.end_enabled = pj.value("endEnabled", bp.end_enabled);
-                bp.end_length = std::clamp(pj.value("endLength", bp.end_length), 2.0f, 400.0f);
+                bp.end_length = std::clamp(pj.value("endLength", bp.end_length), 0.0f, 400.0f);
+                bp.end_ratio = std::clamp(pj.value("endRatio", bp.end_ratio), 0.0f, 1.0f);
                 bp.start_end_by_speed = pj.value("startEndBySpeed", bp.start_end_by_speed);
+                bp.start_end_size_min = std::clamp(pj.value("startEndSizeMin", bp.start_end_size_min), 0.0f, 1.0f);
+                bp.start_end_flow_min = std::clamp(pj.value("startEndFlowMin", bp.start_end_flow_min), 0.0f, 1.0f);
 
                 bp.anti_overflow = pj.value("antiOverflow", bp.anti_overflow);
                 bp.anti_overflow_tolerance = std::clamp(pj.value("antiOverflowTolerance", bp.anti_overflow_tolerance), 1, 255);

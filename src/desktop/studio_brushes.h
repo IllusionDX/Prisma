@@ -237,12 +237,17 @@ struct BrushPreset {
     int post_correction_strength = 2;
 
     // 13. Starting & Ending
-    int start_end_target = 0; // 0=Off, 1=Size, 2=Opacity, 3=Both
+    int start_end_target = 0; // bitmask: 1=Size, 2=Flow, 3=Both
+    int start_end_type = 0;   // 0=Length (px), 1=Ratio (0..1), 2=Fade
     bool start_enabled = false;
     float start_length = 40.0f;
+    float start_ratio = 0.0f;
     bool end_enabled = false;
     float end_length = 40.0f;
+    float end_ratio = 0.0f;
     bool start_end_by_speed = false;
+    float start_end_size_min = 0.0f;
+    float start_end_flow_min = 0.0f;
 
     // 14. Anti-overflow
     bool anti_overflow = false;

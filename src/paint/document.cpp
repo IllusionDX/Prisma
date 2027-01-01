@@ -1080,6 +1080,45 @@ void Document::beginSurface(int layerIndex) {
     surfaceCaptured_.clear();
 }
 
+// Restores every tile captured since beginSurface() while keeping the surface open, so a
+// stroke can be replayed cleanly into the same undo step.
+void Document::revertSurface() {
+    if (!surfaceOpen_) return;
+    if (surfaceEditingMask_) {
+        if (surfaceMaskEdit_.layer >= 0 && surfaceMaskEdit_.layer < count() &&
+            !surfaceMaskEdit_.tiles.empty()) {
+            Layer& target = layers_[static_cast<size_t>(surfaceMaskEdit_.layer)];
+            for (MaskTileState& tile : surfaceMaskEdit_.tiles) {
+                swapMaskTile(target.mask, tile);
+                const int tx = keyTileX(tile.key), ty = keyTileY(tile.key);
+                markDirty(tx * kTileSize, ty * kTileSize,
+                          std::min((tx + 1) * kTileSize, width_),
+                          std::min((ty + 1) * kTileSize, height_));
+            }
+        }
+        surfaceMaskEdit_.tiles.clear();
+        surfaceCaptured_.clear();
+        return;
+    }
+    if (surfaceEdit_.layer >= 0 && surfaceEdit_.layer < count() &&
+        !surfaceEdit_.tiles.empty()) {
+        Layer& target = layers_[static_cast<size_t>(surfaceEdit_.layer)];
+        std::vector<uint64_t> dirty;
+        dirty.reserve(surfaceEdit_.tiles.size());
+        for (TileState& tile : surfaceEdit_.tiles) {
+            swapTile(target.pixels, tile);
+            dirty.push_back(tile.key);
+            const int tx = keyTileX(tile.key), ty = keyTileY(tile.key);
+            markDirty(tx * kTileSize, ty * kTileSize,
+                      std::min((tx + 1) * kTileSize, width_),
+                      std::min((ty + 1) * kTileSize, height_));
+        }
+        noteLayerTilesMutated(target.id, dirty);
+    }
+    surfaceEdit_.tiles.clear();
+    surfaceCaptured_.clear();
+}
+
 // Closed: the one step the stroke is, or nothing at all when it reached no tile.
 void Document::endSurface() {
     if (!surfaceOpen_) return;

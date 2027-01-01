@@ -957,13 +957,17 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.texture_brightness = std::clamp(static_cast<float>(sut.textureBrightness) * 0.01f, -1.0f, 1.0f);
     out.texture_contrast = std::clamp(static_cast<float>(sut.textureContrast) * 0.01f, -1.0f, 1.0f);
 
-    if (sut.useIn || sut.useOut) {
-        out.start_end_target = 1;
-        out.start_enabled = sut.useIn && sut.inLength > 0.5f;
-        if (out.start_enabled) out.start_length = std::clamp(sut.inLength, 2.0f, 400.0f);
-        out.end_enabled = sut.useOut && sut.outLength > 0.5f;
-        if (out.end_enabled) out.end_length = std::clamp(sut.outLength, 2.0f, 400.0f);
-    }
+    out.start_end_target = std::clamp(mapped.brush.startEndTarget, 0, 3);
+    out.start_end_type = std::clamp(mapped.brush.startEndType, 0, 2);
+    out.start_enabled = mapped.brush.startEnabled;
+    out.start_length = std::clamp(mapped.brush.startLength, 0.0f, 400.0f);
+    out.start_ratio = std::clamp(mapped.brush.startRatio, 0.0f, 1.0f);
+    out.end_enabled = mapped.brush.endEnabled;
+    out.end_length = std::clamp(mapped.brush.endLength, 0.0f, 400.0f);
+    out.end_ratio = std::clamp(mapped.brush.endRatio, 0.0f, 1.0f);
+    out.start_end_by_speed = mapped.brush.startEndBySpeed;
+    out.start_end_size_min = std::clamp(mapped.brush.startEndSizeMin, 0.0f, 1.0f);
+    out.start_end_flow_min = std::clamp(mapped.brush.startEndFlowMin, 0.0f, 1.0f);
 
     auto curve_span_min = [](const prisma::Curve& c) -> float {
         if (c.points().empty()) return 0.0f;

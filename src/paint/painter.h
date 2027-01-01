@@ -67,7 +67,7 @@ public:
         return t ? t->data()[TileGrid<1, float>::tileOffset(x, y)] : 0.0f;
     }
     bool active() const { return active_; }
-    bool painted() const { return !mask_.bounds().empty(); }
+    bool painted() const;
     // Whether the engine this stroke paints with takes the stroke's samples rather than
     // resolved dabs, which is what says the walk is the engine's or the painter's.
     bool engineNeedsSamples() const { return engine_ != nullptr && engine_->needsSamples(); }
@@ -133,7 +133,11 @@ private:
     // the dab leaves the plane's average in the stroke's pickup. `flowScale` scales the
     // mask coverage in floating point when the stamp did not already fold flow into it.
     void wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScale);
-    float startEnvelope() const;
+    bool needsInOutReplay() const;
+    float inOutFactor() const;
+    float inOutSizeFactor() const;
+    float inOutFlowFactor() const;
+    void replayInOutStroke();
     BrushRasterBackend *ensureRasterBackend();
     void walkStroke(float x, float y, float pressure);   // stamps along the spline
     // Walks the same spline for an engine that spaces its own dabs and keeps its own clock.
@@ -227,7 +231,31 @@ private:
     float startTime_ = 0.0f;
     float random_ = 0.5f;
     uint32_t rng_ = 0x2545F491u;
+    uint32_t strokeRngSeed_ = 0x2545F491u;
     uint32_t dabIndex_ = 0;
+    // Recorded walk nodes and input sample distances for post-stroke sine start/end tapering.
+    struct InOutNode {
+        float x = 0.0f;
+        float y = 0.0f;
+        float pressure = 1.0f;
+        float time = 0.0f;
+        float speed = 0.0f;
+        float direction = 0.0f;
+        float tiltX = 0.5f;
+        float tiltY = 0.5f;
+        float rotation = 0.5f;
+        float wheel = 0.5f;
+        float arc = 0.0f;
+    };
+    std::vector<InOutNode> recordedDabs_;
+    std::vector<float> rawSampleArcs_;
+    float dabArc_ = 0.0f;
+    float prevDabX_ = 0.0f;
+    float prevDabY_ = 0.0f;
+    bool hasPrevDab_ = false;
+    bool inOutReplay_ = false;
+    float inOutFactor_ = 1.0f;
+    float inOutLiveLen_ = 0.0f;
     // Wet paint pickup buffer for Ink -> Color Mixing.
     bool pickupValid_ = false;
     float pickupR_ = 0.0f, pickupG_ = 0.0f, pickupB_ = 0.0f, pickupA_ = 0.0f;

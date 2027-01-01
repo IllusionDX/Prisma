@@ -87,12 +87,17 @@ struct Brush {
     float strokeJitterSubColor = 0.0f;
 
     // Starting & Ending progressive stroke envelope
-    int startEndTarget = 0;        // 0 = None, 1 = Size, 2 = Opacity, 3 = Size & Opacity
+    int startEndTarget = 0;        // bitmask: 1 = Size, 2 = Flow, 3 = Size & Flow
+    int startEndType = 0;          // 0 = Length (px), 1 = Ratio (fraction of stroke), 2 = Fade
     bool startEnabled = false;
-    float startLength = 40.0f;     // pixels
+    float startLength = 40.0f;     // pixels (when startEndType == 0)
+    float startRatio = 0.0f;       // 0..1 fraction of total length (when startEndType == 1)
     bool endEnabled = false;
-    float endLength = 40.0f;       // pixels
-    bool startEndBySpeed = false;
+    float endLength = 40.0f;       // pixels (when startEndType == 0)
+    float endRatio = 0.0f;         // 0..1 fraction of total length (when startEndType == 1)
+    bool startEndBySpeed = false;  // cap taper distance by pointer-sample count
+    float startEndSizeMin = 0.0f;  // 0..1 minimum size factor at stroke ends
+    float startEndFlowMin = 0.0f;  // 0..1 minimum flow factor at stroke ends
 
     // Ink -> Color Mixing (wet paint pickup & the perceptual mixing space)
     bool colorMixing = false;

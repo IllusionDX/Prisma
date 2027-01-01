@@ -891,6 +891,117 @@ int main() {
         check(a >= 0.99f, "Blend on an opaque canvas preserves full alpha at partial opacity");
     }
 
+    // ---- sine start/end taper: symmetric ends, per-property floors, ratio mode, and speed cap ----
+    {
+        auto verticalAlphaHeight = [](Document& doc, int x) {
+            doc.recomposite();
+            int count = 0;
+            for (int y = 0; y < doc.height(); ++y) {
+                if (((doc.compositePixel8(x, y) >> 24) & 0xFFu) > 25u) ++count;
+            }
+            return count;
+        };
+
+        // Non-build-up stroke: symmetric sine size taper on both start and end.
+        Document doc;
+        doc.reset(220, 80);
+        Painter p;
+        p.brush.size = 30.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.antialias = 0;
+        p.brush.spacing = 0.05f;
+        p.brush.opacity = 1.0f;
+        p.brush.flow = 1.0f;
+        p.brush.startEndTarget = 1; // size
+        p.brush.startEndType = 0;   // length (px)
+        p.brush.startEnabled = true;
+        p.brush.startLength = 50.0f;
+        p.brush.endEnabled = true;
+        p.brush.endLength = 50.0f;
+        p.brush.startEndSizeMin = 0.0f;
+        p.begin(doc, 20.0f, 40.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.move(200.0f, 40.0f, 1.0f, 20.0f);
+        p.end();
+        const int hStart = verticalAlphaHeight(doc, 30);
+        const int hMid = verticalAlphaHeight(doc, 110);
+        const int hEnd = verticalAlphaHeight(doc, 190);
+        std::printf("     inOut: hStart=%d hMid=%d hEnd=%d\n", hStart, hMid, hEnd);
+        check(hMid >= 28 && hStart > 0 && hStart < hMid - 10 && hEnd > 0 && hEnd < hMid - 10,
+              "sine start/end taper thins both ends relative to the body");
+        check(std::abs(hStart - hEnd) <= 4,
+              "sine start/end taper is symmetric between start and end");
+
+        // Ratio mode on a short stroke with per-property floors and build-up wet-mix replay:
+        // single undo step restores the whole canvas cleanly.
+        Document docWet;
+        docWet.reset(200, 80);
+        Painter pWet;
+        pWet.brush.size = 30.0f;
+        pWet.brush.hardness = 1.0f;
+        pWet.brush.antialias = 0;
+        pWet.brush.spacing = 0.05f;
+        pWet.brush.opacity = 1.0f;
+        pWet.brush.flow = 1.0f;
+        pWet.brush.colorMixing = true;
+        pWet.brush.colorMixingMode = 0;
+        pWet.brush.densityOfPaint = 1.0f;
+        pWet.brush.startEndTarget = 3; // size + flow
+        pWet.brush.startEndType = 1;   // ratio
+        pWet.brush.startEnabled = true;
+        pWet.brush.startRatio = 0.4f;
+        pWet.brush.endEnabled = true;
+        pWet.brush.endRatio = 0.4f;
+        pWet.brush.startEndSizeMin = 0.66f;
+        pWet.brush.startEndFlowMin = 0.54f;
+        pWet.begin(docWet, 20.0f, 40.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        pWet.move(120.0f, 40.0f, 1.0f, 20.0f);
+        pWet.end();
+        const int wetStart = verticalAlphaHeight(docWet, 22);
+        const int wetMid = verticalAlphaHeight(docWet, 70);
+        const int wetEnd = verticalAlphaHeight(docWet, 118);
+        check(wetMid >= 28 && wetStart >= 18 && wetStart < wetMid - 4 &&
+                  wetEnd >= 18 && wetEnd < wetMid - 4,
+              "ratio start/end taper honors per-property size floor on wet-mix replay");
+        docWet.undo();
+        check(verticalAlphaHeight(docWet, 70) == 0 && !docWet.canUndo(),
+              "replayed build-up stroke stays a single clean undo step");
+
+        // BySpeed caps the taper span using pointer-sample count: closely spaced samples get a
+        // short taper while a wide jump keeps the full configured length.
+        auto startHeightWithStep = [](float stepPx) {
+            Document d;
+            d.reset(220, 80);
+            Painter pt;
+            pt.brush.size = 30.0f;
+            pt.brush.hardness = 1.0f;
+            pt.brush.antialias = 0;
+            pt.brush.spacing = 0.05f;
+            pt.brush.startEndTarget = 1;
+            pt.brush.startEndType = 0;
+            pt.brush.startEnabled = true;
+            pt.brush.startLength = 40.0f;
+            pt.brush.startEndBySpeed = true;
+            pt.brush.startEndSizeMin = 0.0f;
+            pt.begin(d, 20.0f, 40.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            float t = 0.0f;
+            for (float x = 20.0f + stepPx; x <= 180.0f; x += stepPx) {
+                t += 4.0f;
+                pt.move(x, 40.0f, 1.0f, t);
+            }
+            pt.end();
+            d.recomposite();
+            int count = 0;
+            for (int y = 0; y < d.height(); ++y) {
+                if (((d.compositePixel8(32, y) >> 24) & 0xFFu) > 25u) ++count;
+            }
+            return count;
+        };
+        const int slowH = startHeightWithStep(2.0f);
+        const int fastH = startHeightWithStep(80.0f);
+        std::printf("     bySpeed: slowH=%d fastH=%d\n", slowH, fastH);
+        check(slowH > fastH + 6,
+              "speed-capped taper stays shorter on closely spaced slow samples");
+    }
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----
     //
     // MyPaint spaces and sizes its own dabs, but interpolates in straight lines between the

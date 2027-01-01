@@ -69,6 +69,7 @@ public:
     // is a target that only knows whole strokes: it commits each one on its own, which
     // keeps the picture right and the history coarse.
     virtual void beginStroke(int layer) { (void)layer; }
+    virtual void revertStroke() {}
     virtual void endStroke() {}
     // One dab of a build-up stroke, blended as it lands.
     virtual void commitLive(int layer, const StrokeMask& mask, uint32_t color, bool erase,

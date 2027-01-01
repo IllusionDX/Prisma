@@ -56,13 +56,19 @@ struct SutBrush {
     // of the modes and NodeInputOp is what says it erases.
     SutComposite composite = SutComposite::Normal;
     bool compositeKnown = true; // false when the file carries a mode past Divide
-    // The in and the out of a stroke, which this program's single taper does not model yet.
+    // Stroke start/end taper parameters and per-property target minimums.
     bool useIn = false;
     bool useOut = false;
     float inLength = 0.0f;
     float inRatio = 0.0f;
     float outLength = 0.0f;
     float outRatio = 0.0f;
+    int inOutType = 0;         // 0 = length (px), 1 = ratio (%), 2 = fade
+    bool inOutBySpeed = false; // cap taper span by pointer-sample count
+    bool inOutSize = false;
+    float inOutSizeMin = 0.0f; // 0..1 minimum size factor at stroke ends
+    bool inOutFlow = false;
+    float inOutFlowMin = 0.0f; // 0..1 minimum flow factor at stroke ends
     // Ink -> Color mixing, the watercolor model: whether the brush mixes with what is on the
     // layer at all, which of the three modes it mixes in, how much of the drawing color the
     // mixture keeps (BrushMixColor), how opaque that mixture is (BrushMixAlpha), and how far

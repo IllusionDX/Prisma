@@ -225,6 +225,13 @@ int main(int argc, char **argv)
             }
             std::printf("\n");
         }
+        std::printf("   inOut: type=%d bySpeed=%d in=%d(%.1f/%.1f%%) out=%d(%.1f/%.1f%%) "
+                    "size=%d(%.2f) flow=%d(%.2f)\n",
+                    brush.inOutType, brush.inOutBySpeed ? 1 : 0,
+                    brush.useIn ? 1 : 0, brush.inLength, brush.inRatio,
+                    brush.useOut ? 1 : 0, brush.outLength, brush.outRatio,
+                    brush.inOutSize ? 1 : 0, brush.inOutSizeMin,
+                    brush.inOutFlow ? 1 : 0, brush.inOutFlowMin);
         std::printf("   tip: %zu bytes\n", brush.tipPng.size());
         return 0;
     }
