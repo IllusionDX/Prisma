@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Blend and Running color mixing weights**: Running color mixes the picked colour into the ink by the amount of paint (the extra 0.65 softening is gone); Blend carries no paint share - the carried colour meets the ink by the coverage weight `cover / (1 + cover)`, half at a full footprint.
 - **Colour-mixing mode read from the right column (`.sut`)**: the reader took the Standard/Perceptual flag as the mixing mode; the mode is `BrushWaterColor` (0 Blend, 1 Running color, 2 Smear). A Running-color or Smear brush whose flag was 0 painted as Blend. The flag now drives the perceptual mixing, and the brightness-correction level (`BrushLMSLinearity`) is read with the rest of the model.
 
+### Removed
+- **Legacy managed / Avalonia front end from `develop`**: removed `src/managed/`, `tests/Prisma.UnitTests/`, `Prisma.slnx`, `Directory.Build.props`, and `docs/presets-ptl.md` now that the active desktop app lives in `src/desktop/` (`PrismaUI`). The `avalonia-rewrite` branch and `src/native/` C ABI library remain intact.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

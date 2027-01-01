@@ -1,34 +1,33 @@
 # Prisma Architecture
 
-Prisma is a desktop digital painting application split into two halves that meet at a single, narrow C ABI boundary:
+Prisma is a desktop digital painting application built on a portable C++17 paint engine and a native C++ desktop UI (`PrismaUI`), with an optional C ABI shared library for external front ends:
 
-- A **portable C++17 paint engine** (`src/paint/`) that owns sparse tiled pixel buffers, brush stamping, splines, dynamics, compositing, history, and codecs.
-- A **.NET 10 / Avalonia 12 application** (`src/managed/`) that owns the UI, tools, viewport, settings, and workflows.
-
-They communicate strictly through a **pure C ABI** (`src/native/include/prisma/prisma_engine.h`) — no C++ types and no exceptions cross the boundary.
+- **`prisma_engine` (`src/paint/`)**: portable C++17 static library with zero UI dependencies. Owns sparse tiled pixel buffers, brush stamping, splines, dynamics, compositing, undo/redo history, and codecs.
+- **`Prisma` (`src/desktop/`)**: native desktop application built with `PrismaUI` (dockable workspace, tools, viewport, presets, and tablet input).
+- **`prisma_net` (`src/net/`)**: transport-agnostic multiplayer session protocol and host-authoritative session manager.
+- **`prisma_native` (`src/native/`)**: pure C ABI shared library (`src/native/include/prisma/prisma_engine.h`) exposing the paint engine with no C++ types or exceptions crossing the boundary.
 
 ```
-+---------------------- managed (.NET 10, C#) -------------------------+
-|  Prisma.App             Avalonia 12 views, controls, DI root         |
-|  Prisma.Presentation    ViewModels (CommunityToolkit.Mvvm, no UI)    |
-|  Prisma.Infrastructure  Adapters, settings, file persistence         |
-|  Prisma.Application     Ports (interfaces), tools, viewport math     |
-|  Prisma.Engine          Standalone C# API, SafeHandle, C ABI interop |
-+--------------------------------+-------------------------------------+
-                                 |  C ABI (prisma_engine.h)
-+--------------------------------+-------------------------------------+
-|  prisma_native (C++17 shared library)                                |
-|    prisma_doc / prisma_layers / prisma_paint / prisma_render / io    |
-+----------------------------------------------------------------------+
-|  prisma_engine (C++17 static library, zero UI)                       |
++---------------------- Prisma (src/desktop/, C++17) ------------------+
+|  PrismaUI workspace, dialogs, viewport, brush library, tablet input  |
++-------------------+-----------------------------+--------------------+
+                    |                             |
+          +---------+---------+         +---------+---------+
+          | prisma_net        |         | prisma_native     |
+          | (src/net/)        |         | (src/native/)     |
+          +---------+---------+         | C ABI boundary    |
+                    |                   +---------+---------+
+                    +---------------+-------------+
+                                    |
++-----------------------------------+----------------------------------+
+|  prisma_engine (src/paint/, C++17 static library, zero UI)           |
+|    tiles / brushes / dynamics / compositing / history / codecs       |
 +----------------------------------------------------------------------+
 ```
 
 ## Dependency Rules
 
-- **`Prisma.Engine`** has **zero** managed project dependencies. P/Invoke (`Interop/NativeMethods.*.cs`), wire structs, and `DocumentHandle` stay `internal`. `DisableRuntimeMarshalling` is enabled so every native call uses source-generated blittable marshaling.
-- **`Prisma.Application`** depends only on `Prisma.Engine`. Defines ports, tools, and viewport state.
-- **`Prisma.Infrastructure`** depends on `Prisma.Application` and `Prisma.Engine`. Implements application ports.
-- **`Prisma.Presentation`** depends on `Prisma.Application` and `Prisma.Engine`. Owns ViewModels with **zero Avalonia dependency**.
-- **`Prisma.App`** is the composition root (`Microsoft.Extensions.DependencyInjection`), composing all managed layers and rendering the Avalonia 12 UI.
-- **`tests/Prisma.UnitTests`** tests `Prisma.Engine`, `Prisma.Application`, and `Prisma.Presentation` headlessly against `prisma_native`.
+- **`prisma_engine`** has zero UI dependencies and does not depend on `prisma_net`, `prisma_native`, or `src/desktop/`.
+- **`prisma_native`** exposes only C ABI types in `src/native/include/prisma/prisma_engine.h` and delegates all document, layer, stroke, render, and codec operations to `prisma_engine`.
+- **`src/desktop/`** owns presentation, persistence, and input handling directly against `prisma_engine` and `prisma_net`.
+- **Tests (`src/tools/`, `src/desktop/tests/`)**: `paint_test`, `sut_test`, `clip_test`, `image_test`, and `desktop_test` verify the engine, parsers, and desktop integration.

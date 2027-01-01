@@ -1,7 +1,0 @@
-<!-- Application layer: ports (interfaces), tool definitions, and viewport math.
-     Depends only on Prisma.Engine. Zero UI dependencies. -->
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\Prisma.Engine\Prisma.Engine.csproj" />
-  </ItemGroup>
-</Project>
