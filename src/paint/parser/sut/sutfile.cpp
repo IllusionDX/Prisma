@@ -3,6 +3,7 @@
 #include "paint/curve.h"
 
 #include <sqlite3.h>
+#include <zlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -284,21 +285,248 @@ std::vector<TarEntry> readTar(const std::vector<uint8_t> &data)
     return out;
 }
 
-// The material that is the tip: the one whose layer data calls it a BrushPattern, whose
-// thumbnail is the pattern image itself. The other materials are paper textures and the
-// like, which this program has no engine for.
-std::vector<uint8_t> tipFromMaterial(const std::vector<uint8_t> &tar)
+uint16_t bigEndian16(const uint8_t *data)
+{
+    return uint16_t((uint16_t(data[0]) << 8) | uint16_t(data[1]));
+}
+
+uint32_t littleEndian32(const uint8_t *data)
+{
+    return uint32_t(data[0]) | (uint32_t(data[1]) << 8) | (uint32_t(data[2]) << 16) |
+           (uint32_t(data[3]) << 24);
+}
+
+size_t readSqliteVarint(const uint8_t *buf, size_t len, size_t at, uint64_t &out)
+{
+    out = 0;
+    for (int i = 0; i < 8; ++i) {
+        if (at >= len) return len + 1;
+        const uint8_t b = buf[at++];
+        out = (out << 7) | uint64_t(b & 0x7Fu);
+        if ((b & 0x80u) == 0u) return at;
+    }
+    if (at >= len) return len + 1;
+    out = (out << 8) | uint64_t(buf[at++]);
+    return at;
+}
+
+size_t findBytes(const uint8_t *hay, size_t hayLen, const uint8_t *needle, size_t needleLen,
+                 size_t from = 0)
+{
+    if (needleLen == 0 || from + needleLen > hayLen) return hayLen;
+    const uint8_t *found = std::search(hay + from, hay + hayLen, needle, needle + needleLen);
+    return found == hay + hayLen ? hayLen : size_t(found - hay);
+}
+
+// Decodes a full-resolution material `.layer` archive member (an embedded SQLite
+// page-size-1024 database following the container's second `dATA` marker) into straight
+// RGBA8888. Returns false if the container layout or block payloads are unrecognized.
+bool decodeMaterialLayer(const std::vector<uint8_t> &raw, SutRawImage &out)
+{
+    out = SutRawImage{};
+    static constexpr uint8_t kMagic[8] = {0x89, 'C', '2', 'F', 0x0D, 0x0A, 0x1A, 0x0A};
+    if (raw.size() < 4096 || std::memcmp(raw.data(), kMagic, 8) != 0) return false;
+
+    static constexpr uint8_t kDataTag[4] = {'d', 'A', 'T', 'A'};
+    const size_t p2 = findBytes(raw.data(), raw.size(), kDataTag, 4, 0x1C);
+    if (p2 >= raw.size() || p2 + 6 >= raw.size()) return false;
+    const size_t dbStart = p2 + 6;
+
+    // Infer the 1-indexed page-1 base offset from the first sequential overflow chain.
+    constexpr size_t kPageSize = 1024;
+    size_t base = 0x34;
+    const size_t scanLimit = std::min(raw.size() - 4 * kPageSize, size_t(0x20000));
+    for (size_t i = dbStart; i + 3 * kPageSize <= scanLimit; i += kPageSize) {
+        const uint32_t v = bigEndian32(&raw[i]);
+        if (v >= 1 && v < 200 && bigEndian32(&raw[i + kPageSize]) == v + 1 &&
+            bigEndian32(&raw[i + 2 * kPageSize]) == v + 2) {
+            const size_t targetOff = i + kPageSize;
+            const size_t span = size_t(v - 1) * kPageSize;
+            if (targetOff >= span) {
+                base = targetOff - span;
+                break;
+            }
+        }
+    }
+
+    static constexpr uint8_t kBeginUtf16[] = {
+        0, 'B', 0, 'l', 0, 'o', 0, 'c', 0, 'k', 0, 'D', 0, 'a', 0, 't', 0, 'a', 0,
+        'B', 0, 'e', 0, 'g', 0, 'i', 0, 'n', 0, 'C', 0, 'h', 0, 'u', 0, 'n', 0, 'k'};
+    static constexpr uint8_t kParamUtf16[] = {0, 'P', 0, 'a', 0, 'r', 0, 'a', 0, 'm',
+                                              0, 'e', 0, 't', 0, 'e', 0, 'r'};
+
+    constexpr size_t kMaxLocal = kPageSize - 35;
+    constexpr size_t kMinLocal = ((kPageSize - 12) * 32 / 255) - 23;
+    constexpr size_t kMaxPayload = 64u * 1024u * 1024u;
+
+    std::vector<uint8_t> row;
+    std::vector<uint8_t> blockBuf;
+
+    for (size_t pOff = dbStart; pOff + kPageSize <= raw.size(); pOff += kPageSize) {
+        const uint8_t *pg = &raw[pOff];
+        if (pg[0] != 0x0D) continue;
+        const uint16_t cellCount = bigEndian16(pg + 3);
+        if (cellCount == 0 || cellCount > 200) continue;
+
+        for (uint16_t ci = 0; ci < cellCount; ++ci) {
+            if (8 + size_t(ci) * 2 + 2 > kPageSize) break;
+            const uint16_t cellOff = bigEndian16(pg + 8 + size_t(ci) * 2);
+            if (cellOff < 8 || cellOff >= kPageSize) continue;
+
+            uint64_t payloadLen = 0;
+            uint64_t rowId = 0;
+            size_t o = readSqliteVarint(pg, kPageSize, cellOff, payloadLen);
+            if (o > kPageSize) continue;
+            o = readSqliteVarint(pg, kPageSize, o, rowId);
+            if (o > kPageSize || payloadLen < 200 || payloadLen > kMaxPayload) continue;
+            (void)rowId;
+
+            size_t local = size_t(payloadLen);
+            if (payloadLen > kMaxLocal) {
+                const size_t k = kMinLocal + ((size_t(payloadLen) - kMinLocal) % (kPageSize - 4));
+                local = k <= kMaxLocal ? k : kMinLocal;
+            }
+            if (o + local > kPageSize) continue;
+
+            row.clear();
+            row.reserve(size_t(payloadLen));
+            row.insert(row.end(), pg + o, pg + o + local);
+
+            if (size_t(payloadLen) > local) {
+                if (o + local + 4 > kPageSize) continue;
+                uint32_t nextPage = bigEndian32(pg + o + local);
+                size_t rem = size_t(payloadLen) - local;
+                for (int hops = 0; nextPage != 0 && rem > 0 && hops < 65536; ++hops) {
+                    const size_t pageSpan = size_t(nextPage - 1) * kPageSize;
+                    if (base > raw.size() || pageSpan >= raw.size() - base) break;
+                    const size_t nOff = base + pageSpan;
+                    if (nOff < dbStart || nOff + kPageSize > raw.size()) break;
+                    nextPage = bigEndian32(&raw[nOff]);
+                    const size_t take = std::min(rem, kPageSize - 4);
+                    row.insert(row.end(), raw.begin() + ptrdiff_t(nOff + 4),
+                               raw.begin() + ptrdiff_t(nOff + 4 + take));
+                    rem -= take;
+                }
+            }
+
+            const size_t paramAt = findBytes(row.data(), row.size(), kParamUtf16, sizeof(kParamUtf16));
+            if (paramAt >= row.size()) continue;
+            const size_t pFields = paramAt + sizeof(kParamUtf16);
+            if (pFields + 32 > row.size()) continue;
+
+            const uint32_t width = bigEndian32(&row[pFields + 0]);
+            const uint32_t height = bigEndian32(&row[pFields + 4]);
+            const uint32_t gridW = bigEndian32(&row[pFields + 8]);
+            const uint32_t gridH = bigEndian32(&row[pFields + 12]);
+            const uint32_t bpp = bigEndian32(&row[pFields + 28]);
+            if (width == 0 || height == 0 || width > 16384 || height > 16384) continue;
+            if (gridW == 0 || gridH == 0 || gridW > 64 || gridH > 64) continue;
+            if (bpp != 1 && bpp != 2 && bpp != 5) continue;
+
+            const uint32_t maxBlocks = gridW * gridH;
+            std::vector<uint8_t> rgba(size_t(width) * size_t(height) * 4u, 0u);
+            uint32_t decodedCount = 0;
+
+            size_t searchPos = pFields + 32;
+            while (searchPos < row.size()) {
+                const size_t bh =
+                    findBytes(row.data(), row.size(), kBeginUtf16, sizeof(kBeginUtf16), searchPos);
+                if (bh >= row.size()) break;
+                searchPos = bh + sizeof(kBeginUtf16);
+                if (bh < 8) continue;
+                const size_t at = bh - 8;
+                if (at + 66 > row.size()) break;
+
+                const uint32_t bidx = bigEndian32(&row[at + 46]);
+                const uint32_t decompSize = bigEndian32(&row[at + 50]);
+                const uint32_t bw = bigEndian32(&row[at + 54]);
+                const uint32_t bht = bigEndian32(&row[at + 58]);
+                const uint32_t hasContent = bigEndian32(&row[at + 62]);
+                if (hasContent == 0) continue;
+                if (at + 74 > row.size()) break;
+
+                const uint32_t compSize = littleEndian32(&row[at + 70]);
+                if (at + 74 + size_t(compSize) > row.size()) continue;
+                searchPos = at + 74 + size_t(compSize);
+                if (bidx >= maxBlocks || bw == 0 || bht == 0) continue;
+                const size_t planePixels = size_t(bw) * size_t(bht);
+                if (decompSize != planePixels * size_t(bpp)) continue;
+
+                blockBuf.resize(decompSize);
+                uLongf outLen = uLongf(decompSize);
+                if (uncompress(blockBuf.data(), &outLen, &row[at + 74], uLong(compSize)) != Z_OK ||
+                    outLen != uLongf(decompSize)) {
+                    continue;
+                }
+
+                const uint32_t bx = bidx % gridW;
+                const uint32_t by = bidx / gridW;
+                const uint32_t ox = bx * bw;
+                const uint32_t oy = by * bht;
+                if (ox >= width || oy >= height) continue;
+                const uint32_t copyW = std::min(bw, width - ox);
+                const uint32_t copyH = std::min(bht, height - oy);
+
+                for (uint32_t y = 0; y < copyH; ++y) {
+                    const size_t dstRow = (size_t(oy + y) * size_t(width) + size_t(ox)) * 4u;
+                    const size_t srcRow = size_t(y) * size_t(bw);
+                    for (uint32_t x = 0; x < copyW; ++x) {
+                        uint8_t *dst = &rgba[dstRow + size_t(x) * 4u];
+                        const uint8_t a = blockBuf[srcRow + size_t(x)];
+                        if (bpp == 1) {
+                            dst[0] = 0;
+                            dst[1] = 0;
+                            dst[2] = 0;
+                            dst[3] = a;
+                        } else if (bpp == 2) {
+                            const uint8_t g = blockBuf[planePixels + srcRow + size_t(x)];
+                            dst[0] = g;
+                            dst[1] = g;
+                            dst[2] = g;
+                            dst[3] = a;
+                        } else {
+                            const uint8_t *bgra = &blockBuf[planePixels + (srcRow + size_t(x)) * 4u];
+                            dst[0] = bgra[2];
+                            dst[1] = bgra[1];
+                            dst[2] = bgra[0];
+                            dst[3] = a;
+                        }
+                    }
+                }
+                ++decodedCount;
+            }
+
+            if (decodedCount > 0) {
+                out.width = int(width);
+                out.height = int(height);
+                out.rgba = std::move(rgba);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// The material that is the tip: the one whose layer data calls it a BrushPattern, preferring
+// the full-resolution `.layer` image and keeping the thumbnail PNG as fallback.
+bool tipFromMaterial(const std::vector<uint8_t> &tar, SutRawImage &outImage,
+                     std::vector<uint8_t> &outPng)
 {
     bool pattern = false;
+    std::vector<uint8_t> layerBytes;
     std::vector<uint8_t> png;
     for (const TarEntry &entry : readTar(tar)) {
         if (entry.name.find("layerData.xml") != std::string::npos) {
             const std::string xml(entry.bytes.begin(), entry.bytes.end());
             pattern = xml.find("<data>BrushPattern</data>") != std::string::npos;
         }
+        if (entry.name.find(".layer") != std::string::npos) layerBytes = entry.bytes;
         if (entry.name.find("thumbnail.png") != std::string::npos) png = entry.bytes;
     }
-    return pattern ? png : std::vector<uint8_t>();
+    if (!pattern) return false;
+    if (!layerBytes.empty()) decodeMaterialLayer(layerBytes, outImage);
+    outPng = std::move(png);
+    return outImage.valid() || !outPng.empty();
 }
 
 // The layer file a texture's image lives in: TextureImage is a reference, not pixels, and the
@@ -336,19 +564,25 @@ std::string textureMaterialName(const std::vector<uint8_t> &blob)
     return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
-// The pattern image of the material archive that holds `want`: the thumbnail, which is the
-// material's own picture. The full-resolution copy is a layer blob this reader does not decode
-// yet, so the pattern arrives at the thumbnail's size - the right pattern, less of it.
-std::vector<uint8_t> textureFromMaterial(const std::vector<uint8_t> &tar, const std::string &want)
+// Decodes the requested material layer image at full resolution, keeping thumbnail.png as fallback.
+bool textureFromMaterial(const std::vector<uint8_t> &tar, const std::string &want,
+                         SutRawImage &outImage, std::vector<uint8_t> &outPng)
 {
-    if (want.empty()) return {};
-    bool found = false;
+    if (want.empty()) return false;
+    std::vector<uint8_t> layerBytes;
     std::vector<uint8_t> png;
+    bool found = false;
     for (const TarEntry &entry : readTar(tar)) {
-        if (entry.name.find(want) != std::string::npos) found = true;
+        if (entry.name.find(want) != std::string::npos) {
+            found = true;
+            layerBytes = entry.bytes;
+        }
         if (entry.name.find("thumbnail.png") != std::string::npos) png = entry.bytes;
     }
-    return found ? png : std::vector<uint8_t>();
+    if (!found) return false;
+    if (!layerBytes.empty()) decodeMaterialLayer(layerBytes, outImage);
+    outPng = std::move(png);
+    return outImage.valid() || !outPng.empty();
 }
 
 std::vector<std::vector<uint8_t>> materialFiles(sqlite3 *db)
@@ -511,8 +745,7 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     addEffector(variant.blob("BrushOpacityEffector"), DynParam::StrokeOpacity, out.dynamics);
 
     for (const std::vector<uint8_t> &material : materialFiles(db)) {
-        out.tipPng = tipFromMaterial(material);
-        if (!out.tipPng.empty()) break;
+        if (tipFromMaterial(material, out.tipImage, out.tipPng)) break;
     }
 
     // The texture: the file names a material in TextureImage and says how to read it in the
@@ -528,8 +761,7 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
         out.textureBrightness = int(variant.number("TextureBrightness", 0.0));
         out.textureContrast = int(variant.number("TextureContrast", 0.0));
         for (const std::vector<uint8_t> &material : materialFiles(db)) {
-            out.texturePng = textureFromMaterial(material, textureLayer);
-            if (!out.texturePng.empty()) break;
+            if (textureFromMaterial(material, textureLayer, out.textureImage, out.texturePng)) break;
         }
     }
 

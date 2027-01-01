@@ -15,8 +15,8 @@ struct SutMapped {
     Brush brush;
     bool erase = false;          // the tool removes alpha instead of colouring
     const char *note = nullptr;  // the plan's note, when there is one
-    // The texture's image as it came in the file, for the caller to decode: the paint core has
-    // no image format, which is why the brush can only be told how to read the pattern.
+    // Full-resolution decoded texture image when available; otherwise thumbnail PNG bytes.
+    SutRawImage textureImage;
     std::vector<uint8_t> texturePng;
 };
 
@@ -75,7 +75,10 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.textureAngle = in.textureRotate;
     b.textureDepth = in.hasTexture ? in.textureDensity : 0.0f;
     b.textureApplyPerPlot = in.textureForPlot;
-    if (in.hasTexture) out.texturePng = in.texturePng;
+    if (in.hasTexture) {
+        out.textureImage = in.textureImage;
+        out.texturePng = in.texturePng;
+    }
 
     // The dab's shape: its thickness ratio and which way the squeeze runs.
     b.thickness = std::clamp(in.thickness, 0.05f, 1.0f);

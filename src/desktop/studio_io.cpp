@@ -1086,8 +1086,51 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
         if (out.scatter <= 0.0f && out.scatter_jitter > 0.01f) out.scatter = out.scatter_jitter;
     }
 
+    const auto loadTextureLevels = [&](const uint8_t* samples, int width, int height, bool hasAlpha) {
+        const int ch = hasAlpha ? 4 : 3;
+        out.texture.width = width;
+        out.texture.height = height;
+        out.texture.level.resize(static_cast<size_t>(width) * static_cast<size_t>(height));
+        uint8_t lumaLo = 255u, lumaHi = 0u;
+        uint8_t alphaLo = 255u, alphaHi = 0u;
+        for (int i = 0; i < width * height; ++i) {
+            const uint8_t* p = samples + static_cast<size_t>(i) * ch;
+            if (hasAlpha) {
+                const uint8_t a = p[3];
+                alphaLo = std::min(alphaLo, a);
+                alphaHi = std::max(alphaHi, a);
+                if (a == 0u) continue;
+            }
+            const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
+            lumaLo = std::min(lumaLo, luma);
+            lumaHi = std::max(lumaHi, luma);
+        }
+        const bool alphaPattern = hasAlpha && alphaHi != alphaLo && lumaHi <= lumaLo;
+        for (int i = 0; i < width * height; ++i) {
+            const uint8_t* p = samples + static_cast<size_t>(i) * ch;
+            const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
+            const uint8_t pattern = alphaPattern ? p[3] : luma;
+            out.texture.level[static_cast<size_t>(i)] = static_cast<uint8_t>(255u - pattern);
+        }
+        if (out.texture.valid()) out.texture_id = "custom:sut";
+    };
+
+    if (sut.tipImage.valid()) {
+        out.tip.width = sut.tipImage.width;
+        out.tip.height = sut.tipImage.height;
+        out.tip.alpha.resize(static_cast<size_t>(sut.tipImage.width) * static_cast<size_t>(sut.tipImage.height));
+        for (int i = 0; i < sut.tipImage.width * sut.tipImage.height; ++i) {
+            out.tip.alpha[static_cast<size_t>(i)] = sut.tipImage.rgba[static_cast<size_t>(i) * 4u + 3u];
+        }
+        if (out.tip.valid()) out.tip_id = "custom:sut";
+    }
+    if (mapped.textureImage.valid()) {
+        loadTextureLevels(mapped.textureImage.rgba.data(), mapped.textureImage.width,
+                          mapped.textureImage.height, true);
+    }
+
 #ifdef PRISMA_HAVE_PNG
-    if (!sut.tipPng.empty()) {
+    if (!out.tip.valid() && !sut.tipPng.empty()) {
         prisma::PngImage img{};
         std::string png_err;
         if (prisma::decodePng(sut.tipPng.data(), sut.tipPng.size(), img, png_err) &&
@@ -1104,42 +1147,12 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
             if (out.tip.valid()) out.tip_id = "custom:sut";
         }
     }
-    if (!mapped.texturePng.empty()) {
+    if (!out.texture.valid() && !mapped.texturePng.empty()) {
         prisma::PngImage img{};
         std::string png_err;
         if (prisma::decodePng(mapped.texturePng.data(), mapped.texturePng.size(), img, png_err) &&
             img.width > 0 && img.height > 0 && img.bytesPerChannel == 1) {
-            const int ch = img.alpha ? 4 : 3;
-            out.texture.width = img.width;
-            out.texture.height = img.height;
-            out.texture.level.resize(static_cast<size_t>(img.width) * static_cast<size_t>(img.height));
-            // A material layer keeps a monochrome pattern in its alpha with a flat colour (the
-            // paper grain of a .sut material is stored that way); a picture-like texture carries
-            // it in the colour itself and stays opaque. Check colour variance over non-transparent
-            // pixels only so transparent padding texels (e.g. alpha=0, RGB=white) do not mask
-            // an alpha-channel grain texture.
-            uint8_t lumaLo = 255u, lumaHi = 0u;
-            uint8_t alphaLo = 255u, alphaHi = 0u;
-            for (int i = 0; i < img.width * img.height; ++i) {
-                const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
-                if (img.alpha) {
-                    const uint8_t a = p[3];
-                    alphaLo = std::min(alphaLo, a);
-                    alphaHi = std::max(alphaHi, a);
-                    if (a == 0u) continue;
-                }
-                const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
-                lumaLo = std::min(lumaLo, luma);
-                lumaHi = std::max(lumaHi, luma);
-            }
-            const bool alphaPattern = img.alpha && alphaHi != alphaLo && lumaHi <= lumaLo;
-            for (int i = 0; i < img.width * img.height; ++i) {
-                const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
-                const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
-                const uint8_t pattern = alphaPattern ? p[3] : luma;
-                out.texture.level[static_cast<size_t>(i)] = static_cast<uint8_t>(255u - pattern);
-            }
-            if (out.texture.valid()) out.texture_id = "custom:sut";
+            loadTextureLevels(img.samples.data(), img.width, img.height, img.alpha);
         }
     }
 #endif

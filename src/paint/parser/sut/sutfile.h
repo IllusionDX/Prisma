@@ -18,6 +18,17 @@ namespace prisma {
 // every dynamic is a binary record in a column of its own. What the format carries and
 // this program has no engine for (the water mixing, the spray, the dual brush, the
 // stress and the ribbon) is left out rather than approximated.
+struct SutRawImage {
+    int width = 0;
+    int height = 0;
+    std::vector<uint8_t> rgba; // straight RGBA8888, width * height * 4
+
+    bool valid() const {
+        return width > 0 && height > 0 &&
+               rgba.size() == size_t(width) * size_t(height) * 4u;
+    }
+};
+
 struct SutBrush {
     std::string name;
     // The sub tool's kind, as Node.NodeInputOp writes it: 10 is a pen or a light brush,
@@ -87,15 +98,16 @@ struct SutBrush {
     // What shapes the size and the deposit: one curve per active input, its values already
     // brought into this program's scale (the file's minimums and maximums applied).
     Dynamics dynamics;
-    // The tip: the BrushPattern material's thumbnail, a PNG as it came inside the file.
-    // Empty when no material is a pattern, which is a procedural tip.
+    // The tip: full-resolution layer image when available, plus embedded thumbnail PNG.
+    SutRawImage tipImage;
     std::vector<uint8_t> tipPng;
     // The texture: the pattern the deposit is modulated by. `TextureImage` is a reference to a
     // material, not the pixels, so `hasTexture` says whether the brush has one at all - the
-    // numbers beside it are the panel's defaults even for a brush with no pattern. The image
-    // comes as the material's thumbnail; the full-resolution texture is a layer blob this
-    // reader does not decode yet.
+    // numbers beside it are the panel's defaults even for a brush with no pattern.
+    // `textureImage` carries the full-resolution decoded layer; `texturePng` holds the
+    // embedded thumbnail fallback.
     bool hasTexture = false;
+    SutRawImage textureImage;
     std::vector<uint8_t> texturePng;
     float textureScale = 1.0f;      // image pixels per texel, from TextureScale2 percent
     float textureRotate = 0.0f;     // turns of a circle, from TextureRotate degrees

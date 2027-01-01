@@ -232,7 +232,11 @@ int main(int argc, char **argv)
                     brush.useOut ? 1 : 0, brush.outLength, brush.outRatio,
                     brush.inOutSize ? 1 : 0, brush.inOutSizeMin,
                     brush.inOutFlow ? 1 : 0, brush.inOutFlowMin);
-        std::printf("   tip: %zu bytes\n", brush.tipPng.size());
+        std::printf("   tip: %dx%d raw, %zu bytes png\n",
+                    brush.tipImage.width, brush.tipImage.height, brush.tipPng.size());
+        std::printf("   texture: has=%d %dx%d raw, %zu bytes png, forPlot=%d\n",
+                    brush.hasTexture ? 1 : 0, brush.textureImage.width, brush.textureImage.height,
+                    brush.texturePng.size(), brush.textureForPlot ? 1 : 0);
         return 0;
     }
 
