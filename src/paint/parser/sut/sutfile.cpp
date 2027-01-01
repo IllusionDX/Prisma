@@ -418,6 +418,23 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.flickerReduction = std::clamp(int(variant.number("FlickerReduction", 0.0)), 0, 15);
     out.stickness = int(variant.number("Stickness", 0.0));
     out.blendPatternByDarken = variant.number("BrushBlendPatternByDarken", 0.0) != 0.0;
+    out.changePatternColor = variant.number("BrushChangePatternColor", 0.0) != 0.0;
+    out.hueChange = float(std::clamp(std::fabs(variant.number("BrushHueChange", 0.0)) / 180.0, 0.0, 1.0));
+    out.saturationChange =
+        float(std::clamp(std::fabs(variant.number("BrushSaturationChange", 0.0)) / 100.0, 0.0, 1.0));
+    out.valueChange =
+        float(std::clamp(std::fabs(variant.number("BrushValueChange", 0.0)) / 100.0, 0.0, 1.0));
+    out.subColorMix =
+        float(std::clamp(std::fabs(variant.number("BrushSubColor", 0.0)) / 100.0, 0.0, 1.0));
+    out.changeStrokeColor = variant.number("BrushChangeStrokeColor", 0.0) != 0.0;
+    out.strokeHueChange =
+        float(std::clamp(std::fabs(variant.number("BrushStrokeHueChange", 0.0)) / 180.0, 0.0, 1.0));
+    out.strokeSaturationChange =
+        float(std::clamp(std::fabs(variant.number("BrushStrokeSaturationChange", 0.0)) / 100.0, 0.0, 1.0));
+    out.strokeValueChange =
+        float(std::clamp(std::fabs(variant.number("BrushStrokeValueChange", 0.0)) / 100.0, 0.0, 1.0));
+    out.strokeSubColorMix =
+        float(std::clamp(std::fabs(variant.number("BrushStrokeSubColor", 0.0)) / 100.0, 0.0, 1.0));
     out.textureForPlot = variant.number("TextureForPlot", 0.0) != 0.0;
     out.textureInvert = variant.number("TextureReverseDensity", 0.0) != 0.0;
     out.textureEmphasize = variant.number("TextureStressDensity", 0.0) != 0.0;

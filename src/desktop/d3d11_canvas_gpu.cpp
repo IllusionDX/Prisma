@@ -324,6 +324,13 @@ void compositeLayer(inout float3 acc, inout float a, float3 s, float sa, uint mo
         a = newA;
         return;
     }
+    if (mode == 32u) { // Background (destination-over)
+        if (clip || a >= 1.0) return;
+        float under = sa * (1.0 - a);
+        acc += s * under;
+        a += under;
+        return;
+    }
     float3 mixed = s;
     if (mode != 0u) {
         float3 backdrop = (a > 0.0) ? (acc / a) : s;

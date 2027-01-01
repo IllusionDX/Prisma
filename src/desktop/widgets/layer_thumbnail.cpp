@@ -72,6 +72,7 @@ const std::vector<BlendModeEntry>& studio_blend_modes() {
         {prisma::BlendMode::WhiteBurn,          "White Burn",       false},
         {prisma::BlendMode::CompareDensity,     "Compare Density",  false},
         {prisma::BlendMode::EraseCompare,       "Erase (Compare)",  false},
+        {prisma::BlendMode::Background,         "Background",       false},
     };
     return kModes;
 }

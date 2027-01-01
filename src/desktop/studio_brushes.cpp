@@ -809,6 +809,7 @@ uint64_t BrushPreset::preview_hash() const noexcept {
     fnv1a_val(h, pressure_size_min);
     fnv1a_curve(h, pressure_size_curve);
     fnv1a_val(h, speed_size);
+    fnv1a_val(h, speed_size_min);
     fnv1a_val(h, tilt_size);
     fnv1a_val(h, size_jitter);
 
@@ -817,7 +818,11 @@ uint64_t BrushPreset::preview_hash() const noexcept {
     fnv1a_val(h, pressure_opacity_min);
     fnv1a_curve(h, pressure_opacity_curve);
     fnv1a_val(h, speed_opacity);
+    fnv1a_val(h, speed_opacity_min);
     fnv1a_val(h, opacity_jitter);
+    fnv1a_curve(h, pressure_stroke_opacity_curve);
+    fnv1a_curve(h, pressure_interval_curve);
+    fnv1a_curve(h, pressure_thickness_curve);
     fnv1a_val(h, flow);
     fnv1a_val(h, blend_mode);
     fnv1a_val(h, wash_mode);
@@ -1122,7 +1127,7 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     }
     if (bp.speed_size) {
         prisma::Curve sc{};
-        sc.setPoints({{0.0f, 1.0f}, {1.0f, 0.35f}});
+        sc.setPoints({{0.0f, 1.0f}, {1.0f, std::clamp(bp.speed_size_min, 0.0f, 1.0f)}});
         painter.dynamics.add(prisma::DynParam::Size, prisma::Sensor::Speed, sc);
     }
     if (bp.tilt_size) {
@@ -1142,8 +1147,20 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     }
     if (bp.speed_opacity) {
         prisma::Curve sc{};
-        sc.setPoints({{0.0f, 1.0f}, {1.0f, 0.40f}});
+        sc.setPoints({{0.0f, 1.0f}, {1.0f, std::clamp(bp.speed_opacity_min, 0.0f, 1.0f)}});
         painter.dynamics.add(prisma::DynParam::Opacity, prisma::Sensor::Speed, sc);
+    }
+    if (!bp.pressure_stroke_opacity_curve.identity()) {
+        painter.dynamics.add(prisma::DynParam::StrokeOpacity, prisma::Sensor::Pressure,
+                             bp.pressure_stroke_opacity_curve);
+    }
+    if (!bp.pressure_interval_curve.identity()) {
+        painter.dynamics.add(prisma::DynParam::Interval, prisma::Sensor::Pressure,
+                             bp.pressure_interval_curve);
+    }
+    if (!bp.pressure_thickness_curve.identity()) {
+        painter.dynamics.add(prisma::DynParam::Thickness, prisma::Sensor::Pressure,
+                             bp.pressure_thickness_curve);
     }
     if (bp.opacity_jitter > 0.005f) {
         prisma::Curve rc{};
@@ -1425,6 +1442,14 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
                 pj["pressureTextureCurve"] = serialize_curve_json(p.pressure_texture_curve);
             if (!p.pressure_mix_alpha_curve.identity())
                 pj["pressureMixAlphaCurve"] = serialize_curve_json(p.pressure_mix_alpha_curve);
+            if (!p.pressure_stroke_opacity_curve.identity())
+                pj["pressureStrokeOpacityCurve"] = serialize_curve_json(p.pressure_stroke_opacity_curve);
+            if (!p.pressure_interval_curve.identity())
+                pj["pressureIntervalCurve"] = serialize_curve_json(p.pressure_interval_curve);
+            if (!p.pressure_thickness_curve.identity())
+                pj["pressureThicknessCurve"] = serialize_curve_json(p.pressure_thickness_curve);
+            pj["speedSizeMin"] = p.speed_size_min;
+            pj["speedOpacityMin"] = p.speed_opacity_min;
             presets_arr.push_back(std::move(pj));
         }
 
@@ -1507,6 +1532,7 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.pressure_size_min = std::clamp(pj.value("pressureSizeMin", bp.pressure_size_min), 0.0f, 1.0f);
                 if (pj.contains("pressureSizeCurve")) deserialize_curve_json(pj["pressureSizeCurve"], bp.pressure_size_curve);
                 bp.speed_size = pj.value("speedSize", bp.speed_size);
+                bp.speed_size_min = std::clamp(pj.value("speedSizeMin", bp.speed_size_min), 0.0f, 1.0f);
                 bp.tilt_size = pj.value("tiltSize", bp.tilt_size);
                 bp.size_jitter = std::clamp(pj.value("sizeJitter", bp.size_jitter), 0.0f, 1.0f);
 
@@ -1515,6 +1541,7 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.pressure_opacity_min = std::clamp(pj.value("pressureOpacityMin", bp.pressure_opacity_min), 0.0f, 1.0f);
                 if (pj.contains("pressureOpacityCurve")) deserialize_curve_json(pj["pressureOpacityCurve"], bp.pressure_opacity_curve);
                 bp.speed_opacity = pj.value("speedOpacity", bp.speed_opacity);
+                bp.speed_opacity_min = std::clamp(pj.value("speedOpacityMin", bp.speed_opacity_min), 0.0f, 1.0f);
                 bp.opacity_jitter = std::clamp(pj.value("opacityJitter", bp.opacity_jitter), 0.0f, 1.0f);
                 bp.flow = std::clamp(pj.value("flow", bp.flow), 0.01f, 1.0f);
                 bp.blend_mode = static_cast<prisma::BlendMode>(pj.value("blendMode", static_cast<int>(bp.blend_mode)));
@@ -1532,6 +1559,9 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 if (pj.contains("pressureMixBlurCurve")) deserialize_curve_json(pj["pressureMixBlurCurve"], bp.pressure_mix_blur_curve);
                 if (pj.contains("pressureTextureCurve")) deserialize_curve_json(pj["pressureTextureCurve"], bp.pressure_texture_curve);
                 if (pj.contains("pressureMixAlphaCurve")) deserialize_curve_json(pj["pressureMixAlphaCurve"], bp.pressure_mix_alpha_curve);
+                if (pj.contains("pressureStrokeOpacityCurve")) deserialize_curve_json(pj["pressureStrokeOpacityCurve"], bp.pressure_stroke_opacity_curve);
+                if (pj.contains("pressureIntervalCurve")) deserialize_curve_json(pj["pressureIntervalCurve"], bp.pressure_interval_curve);
+                if (pj.contains("pressureThicknessCurve")) deserialize_curve_json(pj["pressureThicknessCurve"], bp.pressure_thickness_curve);
 
                 bp.color_jitter_per_dab = pj.value("colorJitterPerDab", bp.color_jitter_per_dab);
                 bp.jitter_hue = std::clamp(pj.value("jitterHue", bp.jitter_hue), 0.0f, 1.0f);

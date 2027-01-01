@@ -213,8 +213,7 @@ inline SutCompositePlan sutCompositePlan(SutComposite mode)
         return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
                 "group pass-through: no layer group has this meaning yet"};
     case SutComposite::Background:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "paints behind the existing pixels only"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::Background, nullptr};
     case SutComposite::Dissolve:
         // The composer's case for this mode is empty in both channel depths, so what Clip
         // Studio deposits (if anything) is not established; on top of that this engine

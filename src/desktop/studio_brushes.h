@@ -112,6 +112,7 @@ struct BrushPreset {
     float pressure_size_min = 0.0f;
     prisma::Curve pressure_size_curve{};
     bool speed_size = false;
+    float speed_size_min = 0.35f;
     bool tilt_size = false;
     float size_jitter = 0.0f;
 
@@ -121,7 +122,11 @@ struct BrushPreset {
     float pressure_opacity_min = 0.10f;
     prisma::Curve pressure_opacity_curve{};
     bool speed_opacity = false;
+    float speed_opacity_min = 0.40f;
     float opacity_jitter = 0.0f;
+    prisma::Curve pressure_stroke_opacity_curve;
+    prisma::Curve pressure_interval_curve;
+    prisma::Curve pressure_thickness_curve;
     float flow = 1.0f;
     prisma::BlendMode blend_mode = prisma::BlendMode::Normal;
     bool wash_mode = false;

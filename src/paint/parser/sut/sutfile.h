@@ -120,6 +120,17 @@ struct SutBrush {
     // BrushBlendPatternByDarken: the brush tips layer by darken - a pixel keeps the
     // strongest coverage a tip gave it instead of the tips building up.
     bool blendPatternByDarken = false;
+    // Per-dab and per-stroke HSV/sub-color jitter gated by their enable flags.
+    bool changePatternColor = false;
+    float hueChange = 0.0f;        // 0..1 fraction of 180 deg span
+    float saturationChange = 0.0f; // 0..1
+    float valueChange = 0.0f;      // 0..1
+    float subColorMix = 0.0f;      // 0..1
+    bool changeStrokeColor = false;
+    float strokeHueChange = 0.0f;
+    float strokeSaturationChange = 0.0f;
+    float strokeValueChange = 0.0f;
+    float strokeSubColorMix = 0.0f;
 };
 
 // Reads one. False, with a reason in `error`, when the file is not a brush this reader

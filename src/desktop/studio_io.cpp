@@ -969,6 +969,21 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.start_end_size_min = std::clamp(mapped.brush.startEndSizeMin, 0.0f, 1.0f);
     out.start_end_flow_min = std::clamp(mapped.brush.startEndFlowMin, 0.0f, 1.0f);
 
+    if (sut.changePatternColor) {
+        out.color_jitter_per_dab = true;
+        out.jitter_hue = std::clamp(sut.hueChange, 0.0f, 1.0f);
+        out.jitter_sat = std::clamp(sut.saturationChange, 0.0f, 1.0f);
+        out.jitter_lum = std::clamp(sut.valueChange, 0.0f, 1.0f);
+        out.jitter_sub = std::clamp(sut.subColorMix, 0.0f, 1.0f);
+    }
+    if (sut.changeStrokeColor) {
+        out.color_jitter_per_stroke = true;
+        out.stroke_jitter_hue = std::clamp(sut.strokeHueChange, 0.0f, 1.0f);
+        out.stroke_jitter_sat = std::clamp(sut.strokeSaturationChange, 0.0f, 1.0f);
+        out.stroke_jitter_lum = std::clamp(sut.strokeValueChange, 0.0f, 1.0f);
+        out.stroke_jitter_sub = std::clamp(sut.strokeSubColorMix, 0.0f, 1.0f);
+    }
+
     auto curve_span_min = [](const prisma::Curve& c) -> float {
         if (c.points().empty()) return 0.0f;
         return std::clamp(c.points().front().y, 0.0f, 1.0f);
@@ -981,7 +996,14 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     } else {
         out.pressure_size = false;
     }
-    out.speed_size = sut.dynamics.find(prisma::DynParam::Size, prisma::Sensor::Speed) != nullptr;
+    if (const auto* ssz = sut.dynamics.find(prisma::DynParam::Size, prisma::Sensor::Speed)) {
+        out.speed_size = true;
+        out.speed_size_min = ssz->curve.points().empty()
+                                 ? 0.35f
+                                 : std::clamp(ssz->curve.points().back().y, 0.0f, 1.0f);
+    } else {
+        out.speed_size = false;
+    }
     out.tilt_size = (sut.dynamics.find(prisma::DynParam::Size, prisma::Sensor::TiltX) != nullptr) ||
                     (sut.dynamics.find(prisma::DynParam::Size, prisma::Sensor::TiltY) != nullptr);
     if (const auto* rsz = sut.dynamics.find(prisma::DynParam::Size, prisma::Sensor::Random)) {
@@ -993,7 +1015,14 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
         out.pressure_opacity_min = 0.0f;
         out.pressure_opacity_curve = dop->curve;
     }
-    out.speed_opacity = sut.dynamics.find(prisma::DynParam::Opacity, prisma::Sensor::Speed) != nullptr;
+    if (const auto* sop = sut.dynamics.find(prisma::DynParam::Opacity, prisma::Sensor::Speed)) {
+        out.speed_opacity = true;
+        out.speed_opacity_min = sop->curve.points().empty()
+                                    ? 0.40f
+                                    : std::clamp(sop->curve.points().back().y, 0.0f, 1.0f);
+    } else {
+        out.speed_opacity = false;
+    }
     // The mixture's own response to the pen, when the file shapes it: a curve that comes to
     // the same value everywhere is a record left behind, not a shaping, and storing it would
     // add a dynamic that does nothing and a key to every preset.
@@ -1020,6 +1049,18 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     if (const auto* dtx =
             sut.dynamics.find(prisma::DynParam::TextureDepth, prisma::Sensor::Pressure)) {
         if (curve_varies(dtx->curve)) out.pressure_texture_curve = dtx->curve;
+    }
+    if (const auto* dso =
+            sut.dynamics.find(prisma::DynParam::StrokeOpacity, prisma::Sensor::Pressure)) {
+        if (curve_varies(dso->curve)) out.pressure_stroke_opacity_curve = dso->curve;
+    }
+    if (const auto* div =
+            sut.dynamics.find(prisma::DynParam::Interval, prisma::Sensor::Pressure)) {
+        if (curve_varies(div->curve)) out.pressure_interval_curve = div->curve;
+    }
+    if (const auto* dth =
+            sut.dynamics.find(prisma::DynParam::Thickness, prisma::Sensor::Pressure)) {
+        if (curve_varies(dth->curve)) out.pressure_thickness_curve = dth->curve;
     }
     if (const auto* rop = sut.dynamics.find(prisma::DynParam::Opacity, prisma::Sensor::Random)) {
         out.opacity_jitter = std::clamp(1.0f - curve_span_min(rop->curve), 0.0f, 1.0f);

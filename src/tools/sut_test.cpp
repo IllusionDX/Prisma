@@ -355,6 +355,7 @@ int main(int argc, char **argv)
             {SutComposite::WhiteBurn, BlendMode::WhiteBurn},
             {SutComposite::CompareDensity, BlendMode::CompareDensity},
             {SutComposite::EraseCompare, BlendMode::EraseCompare},
+            {SutComposite::Background, BlendMode::Background},
             {SutComposite::LighterColor, BlendMode::LighterColor},
             {SutComposite::Overlay, BlendMode::Overlay},
             {SutComposite::SoftLight, BlendMode::SoftLight},
@@ -381,7 +382,7 @@ int main(int argc, char **argv)
               "Erase is a tool that takes alpha, not a blend");
         check(sutCompositePlan(SutComposite::Dissolve).kind == SutCompositePlan::Kind::Unknown,
               "Dissolve is unknown, not merely unsupported");
-        check(sutCompositePlan(SutComposite::Background).kind
+        check(sutCompositePlan(SutComposite::Through).kind
                   == SutCompositePlan::Kind::Unsupported,
               "a mode the engine lacks says so");
 

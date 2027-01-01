@@ -665,14 +665,17 @@ int main() {
             return int(doc.compositePixel8(48, 48) & 0xFF);
         };
         const int running = wetValue(1, 0.75f);
-        const int blend = wetValue(0, 0.75f);
-        // Running color's dab takes the picked sample through the amount of paint (a quarter
-        // of white at 75%) and the carried plane meets it half way at a full footprint.
+        const int blendFull = wetValue(0, 1.0f);
+        const int blend75 = wetValue(0, 0.75f);
+        const int blend10 = wetValue(0, 0.10f);
+        // Running color mixes the picked sample with the ink by the amount of paint.
         check(running >= 145 && running <= 175,
               "Running color mixes the sample with the ink by the amount of paint");
-        check(blend >= 110 && blend <= 146,
-              "Blend meets the ink half way at a full footprint");
-        check(wetValue(0, 0.10f) == blend, "Blend ignores the amount of paint");
+        // Blend weights ink against the sink average by amount^2 vs (1 - amount^2) * sinkA.
+        check(blendFull >= 110 && blendFull <= 146,
+              "Blend meets the ink half way at a full footprint and full amount");
+        check(blend75 > blendFull + 40 && blend10 > blend75 + 40,
+              "Blend mixes more of the backdrop average as amount decreases");
     }
 
     // ---- a wet dab paints the colour it carries per pixel, not one colour ----
@@ -697,6 +700,7 @@ int main() {
         p.brush.colorMixing = true;
         p.brush.colorMixingMode = 0;       // Blend
         p.brush.perceptualMixing = false;
+        p.brush.amountOfPaint = 1.0f;
         p.brush.densityOfPaint = 1.0f;
         p.brush.colorStretch = 1.0f;
         p.begin(doc, 48.0f, 48.0f, 1.0f, 0xFF0000FFu, false, 0.0f);   // red ink
@@ -1054,6 +1058,9 @@ int main() {
         const auto [ecR, ecA] = blendOne(BlendMode::EraseCompare, 0.5f, 0.8f, 0.0f, 0.6f);
         check(std::fabs(ecR - 0.5f) < 0.01f && std::fabs(ecA - 0.4f) < 0.01f,
               "EraseCompare clamps backdrop alpha to 1 - source alpha");
+        const auto [bgR, bgA] = blendOne(BlendMode::Background, 0.8f, 0.5f, 0.2f, 1.0f);
+        check(std::fabs(bgR - 0.5f) < 0.01f && bgA >= 0.99f,
+              "Background paints behind translucent backdrop pixels");
     }
 
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----

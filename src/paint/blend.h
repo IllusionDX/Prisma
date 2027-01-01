@@ -58,9 +58,10 @@ enum class BlendMode {
     WhiteBurn,      // 29: add sa^2 / 4 to backdrop channels
     CompareDensity, // 30: replace pixel when source alpha >= backdrop alpha
     EraseCompare,   // 31: clamp backdrop alpha to 1 - source alpha
+    Background,     // 32: destination-over (paint behind existing pixels)
 };
 
-constexpr int kBlendModeCount = int(BlendMode::EraseCompare) + 1;
+constexpr int kBlendModeCount = int(BlendMode::Background) + 1;
 
 // The stable key a preset stores for a mode, and the way back from it. Not the panel
 // label: a preset written before a label changed has to keep loading, so these keys never
@@ -102,6 +103,7 @@ inline const char *blendModeName(BlendMode mode) {
     case BlendMode::WhiteBurn: return "white_burn";
     case BlendMode::CompareDensity: return "compare_density";
     case BlendMode::EraseCompare: return "erase_compare";
+    case BlendMode::Background: return "background";
     }
     return "normal";
 }
@@ -298,6 +300,7 @@ inline bool blendIsAlphaComposite(BlendMode mode) {
     case BlendMode::WhiteBurn:
     case BlendMode::CompareDensity:
     case BlendMode::EraseCompare:
+    case BlendMode::Background:
         return true;
     default:
         return false;
@@ -396,6 +399,13 @@ inline void compositeAlphaDependentBlend(BlendMode mode, float acc[3], float& a,
         const float k = newA / a;
         for (int i = 0; i < 3; ++i) acc[i] *= k;
         a = newA;
+        return;
+    }
+    case BlendMode::Background: {
+        if (clip || a >= 1.0f) return;
+        const float under = sa * (1.0f - a);
+        for (int i = 0; i < 3; ++i) acc[i] += s[i] * under;
+        a += under;
         return;
     }
     default:

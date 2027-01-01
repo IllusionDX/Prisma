@@ -296,6 +296,13 @@ void compositeLayer(inout vec3 acc, inout float a, vec3 s, float sa, uint mode, 
         a = newA;
         return;
     }
+    if (mode == 32u) { // Background (destination-over)
+        if (clip || a >= 1.0) return;
+        float under = sa * (1.0 - a);
+        acc += s * under;
+        a += under;
+        return;
+    }
 
     vec3 mixed = s;
     if (mode != 0u) {

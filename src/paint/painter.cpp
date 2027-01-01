@@ -720,14 +720,15 @@ uint32_t Painter::jitterColor(uint32_t base, float hAmt, float sAmt, float lAmt,
     }
 
     if (hAmt > 0.001f || sAmt > 0.001f || lAmt > 0.001f) {
-        // RGB -> HSL
+        // RGB -> HSV; hue wraps around [0, 1), saturation is adjusted only for chromatic
+        // colours (leaving pure greys neutral), and value clamps to [0, 1].
         const float maxC = std::max({r, g, b});
         const float minC = std::min({r, g, b});
-        float h = 0.0f, s = 0.0f;
-        float l = (maxC + minC) * 0.5f;
         const float d = maxC - minC;
+        float h = 0.0f;
+        float s = maxC > 1e-5f ? (d / maxC) : 0.0f;
+        float v = maxC;
         if (d > 1e-5f) {
-            s = l > 0.5f ? d / (2.0f - maxC - minC) : d / (maxC + minC);
             if (maxC == r) h = (g - b) / d + (g < b ? 6.0f : 0.0f);
             else if (maxC == g) h = (b - r) / d + 2.0f;
             else h = (r - g) / d + 4.0f;
@@ -738,30 +739,31 @@ uint32_t Painter::jitterColor(uint32_t base, float hAmt, float sAmt, float lAmt,
             h += (nextRandom() * 2.0f - 1.0f) * 0.5f * std::clamp(hAmt, 0.0f, 1.0f);
             h = h - std::floor(h);
         }
-        if (sAmt > 0.001f) {
+        if (s > 0.0f && sAmt > 0.001f) {
             s = std::clamp(s + (nextRandom() * 2.0f - 1.0f) * std::clamp(sAmt, 0.0f, 1.0f), 0.0f, 1.0f);
         }
         if (lAmt > 0.001f) {
-            l = std::clamp(l + (nextRandom() * 2.0f - 1.0f) * 0.5f * std::clamp(lAmt, 0.0f, 1.0f), 0.0f, 1.0f);
+            v = std::clamp(v + (nextRandom() * 2.0f - 1.0f) * 0.5f * std::clamp(lAmt, 0.0f, 1.0f), 0.0f, 1.0f);
         }
 
-        // HSL -> RGB
+        // HSV -> RGB
         if (s <= 1e-5f) {
-            r = g = b = l;
+            r = g = b = v;
         } else {
-            const float q = l < 0.5f ? l * (1.0f + s) : l + s - l * s;
-            const float p = 2.0f * l - q;
-            const auto hue2rgb = [&](float t) {
-                if (t < 0.0f) t += 1.0f;
-                if (t > 1.0f) t -= 1.0f;
-                if (t < 1.0f / 6.0f) return p + (q - p) * 6.0f * t;
-                if (t < 0.5f) return q;
-                if (t < 2.0f / 3.0f) return p + (q - p) * (2.0f / 3.0f - t) * 6.0f;
-                return p;
-            };
-            r = hue2rgb(h + 1.0f / 3.0f);
-            g = hue2rgb(h);
-            b = hue2rgb(h - 1.0f / 3.0f);
+            const float hs = h * 6.0f;
+            const int sector = int(std::floor(hs)) % 6;
+            const float f = hs - std::floor(hs);
+            const float p = v * (1.0f - s);
+            const float q = v * (1.0f - s * f);
+            const float t = v * (1.0f - s * (1.0f - f));
+            switch (sector) {
+            case 0: r = v; g = t; b = p; break;
+            case 1: r = q; g = v; b = p; break;
+            case 2: r = p; g = v; b = t; break;
+            case 3: r = p; g = q; b = v; break;
+            case 4: r = t; g = p; b = v; break;
+            default: r = v; g = p; b = q; break;
+            }
         }
     }
 
@@ -797,13 +799,22 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     const float thicknessFactor = dynamics.empty(DynParam::Thickness)
                                       ? 1.0f
                                       : dynamics.factor(DynParam::Thickness, readings);
-    const float dabThickness = std::clamp(brush.thickness * thicknessFactor, 0.05f, 1.0f);
+    float dabThickness = std::clamp(brush.thickness * thicknessFactor, 0.05f, 1.0f);
+    // Keep flattened dabs at least one pixel thick when the diameter is small.
+    const float diam = radius * 2.0f;
+    if (dabThickness * diam < 1.0f)
+        dabThickness = diam >= 1.0f ? (1.0f / diam) : 1.0f;
+    const float intervalFactor = dynamics.empty(DynParam::Interval)
+                                     ? 1.0f
+                                     : dynamics.factor(DynParam::Interval, readings);
+    const float effectiveSpacing = std::max(0.01f, brush.spacing * intervalFactor);
     // Adjust by interval: scales flow down below a third of a radius and compensates for
     // flattening; skipped when tips are blended by darken.
     if (brush.adjustDensityByGap && !brush.blendTipsByDarken) {
-        if (brush.spacing < 0.33f) flow *= brush.spacing * 3.0f;
+        if (effectiveSpacing < 0.33f) flow *= effectiveSpacing * 3.0f;
         if (dabThickness < 1.0f) flow /= dabThickness;
     }
+    flow = std::clamp(flow, 0.0f, 1.0f);
     // A dab under one pixel keeps its weight in the flow and lands one pixel wide.
     if (radius < 1.0f && (soft || brush.antialias != 0)) {
         flow *= brush.atLeastOnePixel ? std::max(0.51f, radius) : radius;
@@ -967,11 +978,32 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScal
                               ? std::clamp(sinkA + (1.0f - sinkA) * density, 0.0f, 1.0f)
                               : baseCeiling;
 
-    // Running color's incoming colour: the picked sample through the amount of paint.
+    // Incoming colour: Running color mixes the picked sample with the ink by the amount of
+    // paint; Blend weights the carried sink average against the ink by (1 - amount^2) * sinkA
+    // versus amount^2.
     float mixR = inkR, mixG = inkG, mixB = inkB;
-    if (mode == 1)
+    if (mode == 0 && amount < 0.99999999f) {
+        if (amount <= 1e-8f) {
+            if (sinkA > 0.0f) {
+                mixR = pickupValid_ ? pickupR_ : wetSampleR_;
+                mixG = pickupValid_ ? pickupG_ : wetSampleG_;
+                mixB = pickupValid_ ? pickupB_ : wetSampleB_;
+            }
+        } else if (sinkA > 0.0f) {
+            const float avgR = pickupValid_ ? pickupR_ : wetSampleR_;
+            const float avgG = pickupValid_ ? pickupG_ : wetSampleG_;
+            const float avgB = pickupValid_ ? pickupB_ : wetSampleB_;
+            const float a2 = amount * amount;
+            const float wSink = (1.0f - a2) * sinkA;
+            const float wInk = a2;
+            const float tInk = wInk / (wSink + wInk);
+            blendColors(avgR, avgG, avgB, inkR, inkG, inkB, tInk, brush.perceptualMixing,
+                        brush.lmsLinearity, mixR, mixG, mixB);
+        }
+    } else if (mode == 1) {
         blendColors(wetSampleR_, wetSampleG_, wetSampleB_, inkR, inkG, inkB, amount,
                     brush.perceptualMixing, brush.lmsLinearity, mixR, mixG, mixB);
+    }
     // Smear's carried colour: what the sink averaged last, or the sample it picked when the
     // stroke has nothing carried yet.
     const float tripleR = tripleValid_ ? tripleR_ : wetSampleR_;
@@ -1027,16 +1059,17 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScal
                     }
                     ++count;
                     if (mode == 0) {
-                        // Blend: the carried colour meets the ink by the coverage weight.
+                        // Blend: the carried colour meets the incoming colour by the coverage
+                        // weight.
                         const float w = cell > 0.0f ? cell / (cov * ceiling + cell) : 0.0f;
                         if (cell > 0.0f) {
-                            ar = inkR + (ar - inkR) * w;
-                            ag = inkG + (ag - inkG) * w;
-                            ab = inkB + (ab - inkB) * w;
+                            ar = mixR + (ar - mixR) * w;
+                            ag = mixG + (ag - mixG) * w;
+                            ab = mixB + (ab - mixB) * w;
                         } else {
-                            ar = inkR;
-                            ag = inkG;
-                            ab = inkB;
+                            ar = mixR;
+                            ag = mixG;
+                            ab = mixB;
                         }
                         cell = cell + (ceiling - cell) * cov;
                     } else if (mode == 1) {
