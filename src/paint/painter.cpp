@@ -371,13 +371,27 @@ void Painter::finish() {
                                     hasInks_ ? inks_ : nullptr, brush.blend);
                 StrokeMask edgeMask;
                 mask_.extractEdgeMask(edgeMask,
-                                      static_cast<int>(std::lround(std::clamp(brush.watercolorRange, 1.0f, 12.0f))),
+                                      static_cast<int>(std::lround(std::clamp(brush.watercolorRange, 1.0f, 16.0f))),
                                       std::clamp(brush.watercolorOpacity, 0.0f, 1.0f));
                 if (!edgeMask.bounds().empty()) {
-                    const float darken = 1.0f - std::clamp(brush.watercolorDarkness, 0.0f, 1.0f) * 0.78f;
-                    const uint32_t r = static_cast<uint32_t>(std::lround(float(color_ & 0xFFu) * darken));
-                    const uint32_t g = static_cast<uint32_t>(std::lround(float((color_ >> 8) & 0xFFu) * darken));
-                    const uint32_t b = static_cast<uint32_t>(std::lround(float((color_ >> 16) & 0xFFu) * darken));
+                    const uint32_t cr = color_ & 0xFFu;
+                    const uint32_t cg = (color_ >> 8) & 0xFFu;
+                    const uint32_t cb = (color_ >> 16) & 0xFFu;
+                    const int maxC = static_cast<int>(std::max({cr, cg, cb}));
+                    const int drop = static_cast<int>(std::lround(
+                        std::clamp(brush.watercolorDarkness, 0.0f, 1.0f) * 200.0f));
+                    uint32_t r = cr, g = cg, b = cb;
+                    if (drop > 0) {
+                        const int newMax = maxC - drop;
+                        if (newMax <= 0) {
+                            r = g = b = 0u;
+                        } else {
+                            const float scale = float(newMax) / float(maxC);
+                            r = static_cast<uint32_t>(std::lround(float(cr) * scale));
+                            g = static_cast<uint32_t>(std::lround(float(cg) * scale));
+                            b = static_cast<uint32_t>(std::lround(float(cb) * scale));
+                        }
+                    }
                     const uint32_t edgeColor = (color_ & 0xFF000000u) | (r & 0xFFu) |
                                                ((g & 0xFFu) << 8) | ((b & 0xFFu) << 16);
                     target_->commitLive(layerIdx, edgeMask, edgeColor, false, nullptr, BlendMode::Multiply);
@@ -798,16 +812,7 @@ uint32_t Painter::jitterColor(uint32_t base, float hAmt, float sAmt, float lAmt,
     float b = float((base >> 16) & 0xFFu) / 255.0f;
     const uint32_t a = base & 0xFF000000u;
 
-    if (subMix > 0.001f) {
-        const float sr = float(subColor & 0xFFu) / 255.0f;
-        const float sg = float((subColor >> 8) & 0xFFu) / 255.0f;
-        const float sb = float((subColor >> 16) & 0xFFu) / 255.0f;
-        const float mix = nextRandom() * std::clamp(subMix, 0.0f, 1.0f);
-        r = r + (sr - r) * mix;
-        g = g + (sg - g) * mix;
-        b = b + (sb - b) * mix;
-    }
-
+    // Apply HSV jitter before blending toward the secondary colour.
     if (hAmt > 0.001f || sAmt > 0.001f || lAmt > 0.001f) {
         // RGB -> HSV; hue wraps around [0, 1), saturation is adjusted only for chromatic
         // colours (leaving pure greys neutral), and value clamps to [0, 1].
@@ -854,6 +859,16 @@ uint32_t Painter::jitterColor(uint32_t base, float hAmt, float sAmt, float lAmt,
             default: r = v; g = p; b = q; break;
             }
         }
+    }
+
+    if (subMix > 0.001f) {
+        const float sr = float(subColor & 0xFFu) / 255.0f;
+        const float sg = float((subColor >> 8) & 0xFFu) / 255.0f;
+        const float sb = float((subColor >> 16) & 0xFFu) / 255.0f;
+        const float mix = nextRandom() * std::clamp(subMix, 0.0f, 1.0f);
+        r = r + (sr - r) * mix;
+        g = g + (sg - g) * mix;
+        b = b + (sb - b) * mix;
     }
 
     const uint32_t rb = static_cast<uint32_t>(std::clamp(std::lround(r * 255.0f), 0l, 255l));
@@ -1276,14 +1291,15 @@ void Painter::stampDualAt(float x, float y, float pressure) {
         oy = std::sin(ang) * reach;
     }
     const float angle = brush.dualAngle * kTwoPi;
+    const float dualFlow = std::clamp(brush.dualFlow, 0.0f, 1.0f);
     if (dualTip.valid()) {
         dualMask_.stampTip(x + ox, y + oy, r, dualTip.alpha.data(), dualTip.width, dualTip.height,
-                           1.0f, angle, {}, brush.dualThickness, false, false);
+                           dualFlow, angle, {}, brush.dualThickness, false, false);
     } else if (brush.dualThickness < 0.999f) {
         dualMask_.stampEllipse(x + ox, y + oy, r, brush.dualThickness, angle, brush.dualHardness,
-                               1.0f, antialiasBand(brush.antialias));
+                               dualFlow, antialiasBand(brush.antialias));
     } else {
-        dualMask_.stamp(x + ox, y + oy, r, brush.dualHardness, 1.0f, antialiasBand(brush.antialias));
+        dualMask_.stamp(x + ox, y + oy, r, brush.dualHardness, dualFlow, antialiasBand(brush.antialias));
     }
 }
 
@@ -1308,26 +1324,75 @@ void Painter::emitDabsAt(float x, float y, float pressure, bool collectBatch) {
         return;
     }
 
-    // Multi-particle Spraying Effect: spawn N particles around (x, y) within spray radius.
-    const float sprayRadius = radiusFor(std::clamp(pressure, 0.0f, 1.0f));
+    // Multi-particle spraying: spawn N particles inside the burst radius using the
+    // two-draw radial bias shaping and optional per-particle size and angle effectors.
+    const float pClamped = std::clamp(pressure, 0.0f, 1.0f);
+    const float sprayRadius = radiusFor(pClamped);
     if (sprayRadius <= 0.0f) return;
-    const int count = std::clamp(brush.particleDensity, 1, 12);
+    const SensorReadings burstReadings = readingsFor(pClamped);
+    const float densityScale = dynamics.empty(DynParam::SprayDensity)
+                                   ? 1.0f
+                                   : dynamics.factor(DynParam::SprayDensity, burstReadings);
+    const int count = std::max(1, int(std::lround(float(brush.particleDensity) * densityScale)));
     const float pDiam = brush.particleSizeLinkBrush
-                            ? std::max(1.0f, sprayRadius * 0.5f)
+                            ? std::max(1.0f, sprayRadius)
                             : std::max(1.0f, brush.particleSize);
-    const float pRadius = pDiam * 0.5f;
-    const float devExp = std::clamp(1.25f - brush.sprayDeviation * 1.1f, 0.15f, 2.0f);
+    const float basePRadius = pDiam * 0.5f;
+    const float bias = std::clamp(brush.sprayDeviation * 2.0f - 1.0f, -1.0f, 1.0f);
+    const Dynamic* spraySizeRand = dynamics.find(DynParam::SpraySize, Sensor::Random);
+    float spraySizeNonRand = 1.0f;
+    for (const Dynamic& dyn : dynamics.forParam(DynParam::SpraySize)) {
+        if (dyn.sensor == Sensor::Random) continue;
+        float xVal = burstReadings.value(dyn.sensor);
+        if (dyn.range > 0.0f) xVal = std::clamp(xVal / dyn.range, 0.0f, 1.0f);
+        spraySizeNonRand *= dyn.curve.value(xVal);
+    }
 
     for (int i = 0; i < count; ++i) {
         Dab d;
         if (!resolveDab(x, y, pressure, d)) continue;
-        const float distFrac = std::pow(nextRandom(), devExp);
+        float f = 1.0f;
+        if (bias > -1.0f) {
+            const float r1 = nextRandom();
+            const float r2 = nextRandom();
+            if (bias <= 0.0f) {
+                f = std::max(r1, r2) * (bias + 1.0f) - bias;
+            } else {
+                const float span = 1.0f - bias;
+                if (r1 <= span) {
+                    f = (span * r1 <= r2) ? (span * r2) : r1;
+                } else if ((1.0f - r1) / bias <= r2) {
+                    f = 1.0f - r2 * bias;
+                } else {
+                    f = r1;
+                }
+            }
+        }
         const float theta = nextRandom() * kTwoPi;
-        d.x = x + std::cos(theta) * sprayRadius * distFrac;
-        d.y = y + std::sin(theta) * sprayRadius * distFrac;
-        d.radius = pRadius * (0.75f + 0.5f * nextRandom());
-        if (brush.particleDirectionRandom)
+        const float dx = std::cos(theta) * sprayRadius * f;
+        const float dy = std::sin(theta) * sprayRadius * f;
+        d.x = x + dx;
+        d.y = y + dy;
+        float pRadius = basePRadius * spraySizeNonRand;
+        if (spraySizeRand) {
+            pRadius *= spraySizeRand->curve.value(nextRandom());
+        }
+        d.radius = std::max(0.5f, pRadius);
+        if ((brush.sprayRotationEffector & 0x01) != 0) {
+            float turn = brush.sprayRotationBase;
+            if ((brush.sprayRotationEffector & 0x100) != 0) {
+                turn += std::atan2(dy, dx) / kTwoPi + 0.5f;
+            } else if ((brush.sprayRotationEffector & 0x40) != 0) {
+                turn += direction_;
+            }
+            if ((brush.sprayRotationEffector & 0x80) != 0 && brush.sprayRotationRandom > 0.0f) {
+                turn += nextRandom() * brush.sprayRotationRandom;
+            }
+            turn = turn - std::floor(turn);
+            d.angle = turn * kTwoPi;
+        } else if (brush.particleDirectionRandom) {
             d.angle = nextRandom() * kTwoPi;
+        }
         if (collectBatch) pendingDabs_.push_back(d);
         else stampShape(d);
     }

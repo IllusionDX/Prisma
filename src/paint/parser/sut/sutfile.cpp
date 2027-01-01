@@ -728,6 +728,33 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
         float(std::clamp(std::fabs(variant.number("BrushStrokeValueChange", 0.0)) / 100.0, 0.0, 1.0));
     out.strokeSubColorMix =
         float(std::clamp(std::fabs(variant.number("BrushStrokeSubColor", 0.0)) / 100.0, 0.0, 1.0));
+    out.useSpray = variant.number("BrushUseSpray", 0.0) != 0.0;
+    out.spraySize = float(std::max(0.5, variant.number("BrushSpraySize", 8.0)));
+    out.spraySizeSync = variant.number("BrushSpraySizeSyncBrushSize", 0.0) != 0.0;
+    out.sprayDensity = std::max(1, int(std::lround(variant.number("BrushSprayDensity", 5.0))));
+    out.sprayBias = float(std::clamp(variant.number("BrushSprayBias", 0.0) / 100.0, -1.0, 1.0));
+    out.sprayRotation =
+        float(std::fmod(std::max(0.0, variant.number("BrushRotationInSpray", 0.0)) / 360.0, 1.0));
+    out.sprayRotationEffector = int(variant.number("BrushRotationEffectorInSpray", 0.0));
+    out.sprayRotationRandom =
+        float(std::clamp(variant.number("BrushRotationRandomInSpray", 0.0) / 100.0, 0.0, 1.0));
+    out.useWaterEdge = variant.number("BrushUseWaterEdge", 0.0) != 0.0;
+    out.waterEdgeRadius = float(std::max(0.5, variant.number("BrushWaterEdgeRadius", 3.0)));
+    out.waterEdgeAlphaPower =
+        float(std::clamp(variant.number("BrushWaterEdgeAlphaPower", 20.0) / 100.0, 0.01, 1.0));
+    out.waterEdgeValuePower =
+        float(std::clamp(variant.number("BrushWaterEdgeValuePower", 0.0) / 100.0, 0.0, 1.0));
+    out.waterEdgeBlur = float(std::max(0.0, variant.number("BrushWaterEdgeBlur", 0.0)));
+    out.useDualBrush = variant.number("UseDualBrush", 0.0) != 0.0;
+    out.dualCompositeMode = int(variant.number("DualBrushCompositeMode", 1.0));
+    out.dualSyncSize = variant.number("SyncDualBrushSize", 0.0) != 0.0;
+    out.dualSize = float(std::max(0.5, variant.number("DualSize", 30.0)));
+    out.dualHardness = float(std::clamp(variant.number("DualHardness", 100.0) / 100.0, 0.0, 1.0));
+    out.dualThickness = float(std::clamp(variant.number("DualThickness", 100.0) / 100.0, 0.05, 1.0));
+    out.dualAngle =
+        float(std::fmod(std::max(0.0, variant.number("DualRotation", 0.0)) / 360.0, 1.0));
+    out.dualSpacing = float(std::clamp(variant.number("DualInterval", 10.0) / 100.0, 0.01, 2.0));
+    out.dualFlow = float(std::clamp(variant.number("DualFlow", 100.0) / 100.0, 0.0, 1.0));
     out.textureForPlot = variant.number("TextureForPlot", 0.0) != 0.0;
     out.textureInvert = variant.number("TextureReverseDensity", 0.0) != 0.0;
     out.textureEmphasize = variant.number("TextureStressDensity", 0.0) != 0.0;
@@ -784,6 +811,8 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     addEffector(variant.blob("BrushSizeEffector"), DynParam::Size, out.dynamics);
     addEffector(variant.blob("BrushIntervalEffector"), DynParam::Interval, out.dynamics);
     addEffector(variant.blob("BrushThicknessEffector"), DynParam::Thickness, out.dynamics);
+    addEffector(variant.blob("BrushSpraySizeEffector"), DynParam::SpraySize, out.dynamics);
+    addEffector(variant.blob("BrushSprayDensityEffector"), DynParam::SprayDensity, out.dynamics);
     // The mixture's two knobs answer to the same inputs as everything else: the amount of
     // paint and the density of paint are shaped by their own curves.
     addEffector(variant.blob("BrushMixColorEffector"), DynParam::AmountOfPaint, out.dynamics);

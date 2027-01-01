@@ -110,6 +110,32 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.startEndFlowMin = std::clamp(in.inOutFlowMin, 0.0f, 1.0f);
     const int inOutTarget = (in.inOutSize ? 1 : 0) | (in.inOutFlow ? 2 : 0);
     b.startEndTarget = (in.useIn || in.useOut) ? inOutTarget : 0;
+    // Spraying parameters.
+    b.sprayingEnabled = in.useSpray;
+    b.particleSize = std::max(0.5f, in.spraySize);
+    b.particleSizeLinkBrush = in.spraySizeSync;
+    b.particleDensity = std::clamp(in.sprayDensity, 1, 64);
+    b.sprayDeviation = std::clamp((in.sprayBias + 1.0f) * 0.5f, 0.0f, 1.0f);
+    b.sprayRotationEffector = in.sprayRotationEffector;
+    b.sprayRotationBase = in.sprayRotation;
+    b.sprayRotationRandom = in.sprayRotationRandom;
+    b.particleDirectionRandom = (in.sprayRotationEffector & 0x80) != 0;
+    // Watercolor edge parameters.
+    b.watercolorEdge = in.useWaterEdge;
+    b.watercolorRange = std::max(0.5f, in.waterEdgeRadius);
+    b.watercolorOpacity = std::clamp(in.waterEdgeAlphaPower, 0.01f, 1.0f);
+    b.watercolorDarkness = std::clamp(in.waterEdgeValuePower, 0.0f, 1.0f);
+    b.watercolorBlur = std::max(0.0f, in.waterEdgeBlur);
+    // Dual brush parameters.
+    b.dualBrushEnabled = in.useDualBrush;
+    b.dualBrushMode = std::clamp(in.dualCompositeMode > 0 ? in.dualCompositeMode - 1 : 0, 0, 4);
+    b.dualLinkMainSize = in.dualSyncSize;
+    b.dualBrushSize = std::max(1.0f, in.dualSize);
+    b.dualHardness = std::clamp(in.dualHardness, 0.0f, 1.0f);
+    b.dualThickness = std::clamp(in.dualThickness, 0.05f, 1.0f);
+    b.dualAngle = in.dualAngle;
+    b.dualSpacing = std::clamp(in.dualSpacing, 0.01f, 2.0f);
+    b.dualFlow = std::clamp(in.dualFlow, 0.0f, 1.0f);
     return out;
 }
 

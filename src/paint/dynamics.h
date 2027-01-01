@@ -51,6 +51,9 @@ enum class DynParam {
     Interval,
     // Multiplier applied to the dab thickness ratio.
     Thickness,
+    // Multipliers applied to spray burst radius and particle count.
+    SpraySize,
+    SprayDensity,
     Count,
 };
 

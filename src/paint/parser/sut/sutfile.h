@@ -151,6 +151,31 @@ struct SutBrush {
     float strokeSaturationChange = 0.0f;
     float strokeValueChange = 0.0f;
     float strokeSubColorMix = 0.0f;
+    // Spraying parameters and spray-particle rotation flags.
+    bool useSpray = false;
+    float spraySize = 8.0f;
+    bool spraySizeSync = false;
+    int sprayDensity = 5;
+    float sprayBias = 0.0f; // -1..1
+    float sprayRotation = 0.0f; // 0..1 turns
+    int sprayRotationEffector = 0;
+    float sprayRotationRandom = 0.0f; // 0..1 turns
+    // Watercolor edge parameters.
+    bool useWaterEdge = false;
+    float waterEdgeRadius = 3.0f;
+    float waterEdgeAlphaPower = 0.2f;
+    float waterEdgeValuePower = 0.0f;
+    float waterEdgeBlur = 0.0f;
+    // Dual brush parameters.
+    bool useDualBrush = false;
+    int dualCompositeMode = 1;
+    bool dualSyncSize = false;
+    float dualSize = 30.0f;
+    float dualHardness = 1.0f;
+    float dualThickness = 1.0f;
+    float dualAngle = 0.0f;
+    float dualSpacing = 0.1f;
+    float dualFlow = 1.0f;
 };
 
 // Reads one. False, with a reason in `error`, when the file is not a brush this reader

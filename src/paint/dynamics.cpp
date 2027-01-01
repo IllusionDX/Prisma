@@ -67,6 +67,8 @@ const char *dynParamKey(DynParam param)
     case DynParam::StrokeOpacity: return "strokeOpacity";
     case DynParam::Interval: return "interval";
     case DynParam::Thickness: return "thickness";
+    case DynParam::SpraySize: return "spraySize";
+    case DynParam::SprayDensity: return "sprayDensity";
     case DynParam::Count: return "count";
     }
     return "";
@@ -85,6 +87,8 @@ bool dynParamFromKey(const std::string &key, DynParam &out)
     if (key == "strokeOpacity") { out = DynParam::StrokeOpacity; return true; }
     if (key == "interval") { out = DynParam::Interval; return true; }
     if (key == "thickness") { out = DynParam::Thickness; return true; }
+    if (key == "spraySize") { out = DynParam::SpraySize; return true; }
+    if (key == "sprayDensity") { out = DynParam::SprayDensity; return true; }
     return false;
 }
 

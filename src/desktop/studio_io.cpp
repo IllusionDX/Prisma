@@ -961,6 +961,27 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.pattern_order = mapped.brush.patternOrder;
     out.ribbon = mapped.brush.ribbon;
 
+    out.spraying_enabled = mapped.brush.sprayingEnabled;
+    out.particle_size = std::clamp(mapped.brush.particleSize, 1.0f, 120.0f);
+    out.particle_size_link_brush = mapped.brush.particleSizeLinkBrush;
+    out.particle_density = std::clamp(mapped.brush.particleDensity, 1, 12);
+    out.spray_deviation = std::clamp(mapped.brush.sprayDeviation, 0.0f, 1.0f);
+    out.particle_direction_random = mapped.brush.particleDirectionRandom;
+
+    out.watercolor_edge = mapped.brush.watercolorEdge;
+    out.watercolor_range = std::clamp(mapped.brush.watercolorRange, 1.0f, 16.0f);
+    out.watercolor_opacity = std::clamp(mapped.brush.watercolorOpacity, 0.0f, 1.0f);
+    out.watercolor_darkness = std::clamp(mapped.brush.watercolorDarkness, 0.0f, 1.0f);
+
+    out.dual_brush_enabled = mapped.brush.dualBrushEnabled;
+    out.dual_brush_mode = std::clamp(mapped.brush.dualBrushMode, 0, 4);
+    out.dual_link_main_size = mapped.brush.dualLinkMainSize;
+    out.dual_brush_size = std::clamp(mapped.brush.dualBrushSize, 2.0f, 400.0f);
+    out.dual_hardness = std::clamp(mapped.brush.dualHardness, 0.0f, 1.0f);
+    out.dual_thickness = std::clamp(mapped.brush.dualThickness, 0.05f, 1.0f);
+    out.dual_angle = mapped.brush.dualAngle;
+    out.dual_spacing = std::clamp(mapped.brush.dualSpacing, 0.02f, 2.0f);
+
     out.start_end_target = std::clamp(mapped.brush.startEndTarget, 0, 3);
     out.start_end_type = std::clamp(mapped.brush.startEndType, 0, 2);
     out.start_enabled = mapped.brush.startEnabled;

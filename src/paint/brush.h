@@ -117,16 +117,20 @@ struct Brush {
     float particleSize = 8.0f;     // px diameter of each sprayed particle
     bool particleSizeLinkBrush = false;
     int particleDensity = 3;       // 1..12 particles per step
-    float sprayDeviation = 0.5f;   // 0..1 center-biased -> uniform -> ring-biased
+    float sprayDeviation = 0.5f;   // 0..1 radial bias (-1..+1 mapped as 2*dev - 1; 0.5 = uniform disk)
     bool particleDirectionRandom = true;
+    int sprayRotationEffector = 0; // bit 0x01 enable, 0x40 stroke dir, 0x80 random, 0x100 radial
+    float sprayRotationBase = 0.0f;   // turns (0..1)
+    float sprayRotationRandom = 0.0f; // turns (0..1)
 
     // Watercolor Edge (wet pigment rim halo)
     bool watercolorEdge = false;
-    float watercolorRange = 3.0f;  // 1..12 px edge band width
+    float watercolorRange = 3.0f;  // px edge band radius
     float watercolorOpacity = 0.55f;
     float watercolorDarkness = 0.45f;
+    float watercolorBlur = 0.0f;
 
-    // Block 3: 2 - Brush shape (Dual Brush)
+    // 2 - Brush shape (Dual Brush)
     bool dualBrushEnabled = false;
     int dualBrushMode = 0;         // 0=Multiply, 1=Darken, 2=Subtract, 3=Height, 4=Overlay
     float dualBrushSize = 24.0f;
@@ -136,6 +140,7 @@ struct Brush {
     float dualAngle = 0.0f;        // turns (0..1)
     float dualSpacing = 0.25f;
     float dualScatter = 0.0f;
+    float dualFlow = 1.0f;
 
     // Block 3: Erase & Anti-overflow & Correction extras
     bool eraseAllLayers = false;

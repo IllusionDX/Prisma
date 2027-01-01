@@ -586,26 +586,40 @@ IntRect StrokeMask::stampTip(float x, float y, float radius, const TipMask &tip,
     return rect;
 }
 
-// A build-up stroke hands the engine one dab at a time and clears between them, so the
-// tiles stay allocated and only their bytes go back to zero.
+namespace {
+
+// Standard 16x16 Bayer ordered-dither value in [0, 255].
+uint8_t bayer16(int x, int y) {
+    uint32_t xx = uint32_t(x) & 15u;
+    uint32_t yy = uint32_t(y) & 15u;
+    uint32_t xr = xx ^ yy;
+    uint32_t v = 0u;
+    for (int i = 0; i < 4; ++i) {
+        v = (v << 1) | ((xr >> i) & 1u);
+        v = (v << 1) | ((yy >> i) & 1u);
+    }
+    return static_cast<uint8_t>(v);
+}
+
+} // namespace
+
+// Computes a wet pigment rim mask using the Euclidean distance from each covered pixel to
+// the nearest uncovered pixel inside [-ceil(radius), +ceil(radius)].
 void StrokeMask::extractEdgeMask(StrokeMask& outEdge, int radiusPx, float opacityScale) const {
     outEdge.reset(width(), height());
     if (!valid() || bounds_.empty() || radiusPx <= 0 || opacityScale <= 0.001f) return;
 
-    const int r = std::clamp(radiusPx, 1, 12);
-    const float scale = std::clamp(opacityScale, 0.0f, 1.0f);
+    const double radius = double(std::clamp(radiusPx, 1, 16));
+    const double outerDist = radius + 1.0;
+    const double outerDist2 = outerDist * outerDist;
+    const int winR = int(std::ceil(radius));
+    const double ap = std::clamp(double(opacityScale), 0.01, 1.0);
+    const double edgeScaleMax = ap * 3.0;
+    const double edgeScaleSlope = (ap * 10.0) / outerDist;
     const int x0 = bounds_.x0;
     const int y0 = bounds_.y0;
     const int x1 = bounds_.x1;
     const int y1 = bounds_.y1;
-
-    // 8-direction sample offsets at distance r (plus half-r for smooth inner ramp).
-    const int rHalf = std::max(1, r / 2);
-    const int diag = std::max(1, (r * 7) / 10);
-    const int offsets[8][2] = {
-        { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r },
-        { diag, diag }, { -diag, diag }, { diag, -diag }, { -diag, -diag }
-    };
 
     for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
         const int row0 = std::max(y0, ty * kTileSize);
@@ -622,20 +636,29 @@ void StrokeMask::extractEdgeMask(StrokeMask& outEdge, int radiusPx, float opacit
                     const float c = (*srcTile)[TileGrid<1, float>::tileOffset(px, py)];
                     if (c <= 0.0f) continue;
 
-                    float minN = 1.0f;
-                    for (int k = 0; k < 8; ++k) {
-                        const float n = coverage(px + offsets[k][0], py + offsets[k][1]);
-                        if (n < minN) minN = n;
+                    int minDist2 = (winR + 1) * (winR + 1);
+                    float maxCov = c;
+                    for (int dy = -winR; dy <= winR; ++dy) {
+                        const int dy2 = dy * dy;
+                        if (dy2 > minDist2) continue;
+                        for (int dx = -winR; dx <= winR; ++dx) {
+                            const int nCovInt = (dx == 0 && dy == 0) ? 1 : 0;
+                            const float nCov = nCovInt ? c : coverage(px + dx, py + dy);
+                            if (nCov <= 0.0f) {
+                                const int d2 = dx * dx + dy2;
+                                if (d2 < minDist2) minDist2 = d2;
+                            } else if (nCov > maxCov) {
+                                maxCov = nCov;
+                            }
+                        }
                     }
-                    // Also check inner half-ring for smooth wet rim falloff.
-                    const float nHalf = std::min({
-                        coverage(px + rHalf, py), coverage(px - rHalf, py),
-                        coverage(px, py + rHalf), coverage(px, py - rHalf)
-                    });
-                    const float outerDiff = c > minN ? (c - minN) : 0.0f;
-                    const float innerDiff = c > nHalf ? (c - nHalf) : 0.0f;
-                    const float rim = (outerDiff * 0.65f + innerDiff * 0.35f) * c;
-                    const float v = std::clamp(rim * scale, 0.0f, 1.0f);
+                    if (minDist2 == 0 || double(minDist2) > outerDist2) continue;
+                    const double dist = std::sqrt(double(minDist2));
+                    const double falloff = (dist <= 1.0)
+                                               ? edgeScaleMax
+                                               : ((outerDist - dist) * edgeScaleSlope);
+                    const double dither = 0.95 + 0.0004 * double(bayer16(px, py));
+                    const float v = std::clamp(float(double(maxCov) * falloff * dither), 0.0f, 1.0f);
                     if (v > 0.0f) {
                         if (!dstData) {
                             outEdge.mutableTiles().include(px, py);

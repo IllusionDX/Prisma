@@ -5982,6 +5982,73 @@ int main() {
               "ribbon mode steps continuously along the stroke");
     }
 
+    // ---- Block 4: exact Euclidean watercolor edge, spray bias shaping, HSV-before-SubColor ----
+    {
+        // Solid disc mask with ap=0.10: outer 1px = 3*ap, inner band decays linearly from
+        // 10*ap*(r+1-d)/(r+1) down to 0, and interior beyond radius+1 stays 0.
+        StrokeMask base;
+        base.reset(128, 128);
+        base.stamp(64.0f, 64.0f, 30.0f, 1.0f, 1.0f, 0.0f);
+        StrokeMask edge;
+        base.extractEdgeMask(edge, 4, 0.1f);
+        const float rimOuter = edge.coverage(64 + 29, 64); // d = 1
+        const float rimPeak = edge.coverage(64 + 28, 64);  // d = 2
+        const float rimMid = edge.coverage(64 + 26, 64);   // d = 4
+        const float interior = edge.coverage(64, 64);
+        std::printf("     waterEdge(ap=0.1): outer=%.3f peak=%.3f mid=%.3f interior=%.3f\n",
+                    rimOuter, rimPeak, rimMid, interior);
+        check(rimOuter > 0.25f && rimOuter < 0.35f &&
+                  rimPeak > rimMid && rimMid > 0.0f && interior == 0.0f,
+              "Euclidean watercolor edge matches ramp profile and leaves interior zero");
+
+        // Watercolor darkening uses HSV value subtraction: RGB(200,100,50) with drop=100 -> max=100.
+        Document wdoc;
+        wdoc.reset(128, 128);
+        Painter wp;
+        wp.brush.size = 48.0f;
+        wp.brush.hardness = 1.0f;
+        wp.brush.antialias = 0;
+        wp.brush.opacity = 1.0f;
+        wp.brush.flow = 1.0f;
+        wp.brush.watercolorEdge = true;
+        wp.brush.watercolorRange = 4.0f;
+        wp.brush.watercolorOpacity = 0.5f;
+        wp.brush.watercolorDarkness = 0.5f; // drop = 100
+        wp.begin(wdoc, 64.0f, 64.0f, 1.0f, 0xFF3264C8u, false, 0.0f); // R=200, G=100, B=50
+        wp.end();
+        wdoc.recomposite();
+        const uint32_t centerPx = wdoc.compositePixel8(64, 64);
+        const uint32_t rimPx = wdoc.compositePixel8(64 + 23, 64);
+        check((centerPx & 0xFFu) == 200u && (rimPx & 0xFFu) < 160u,
+              "watercolor edge darkens rim while keeping stroke interior colour intact");
+
+        // Spray radial bias at dev=0.0 (bias=-1.0) places particles on the outer rim.
+        Document sdoc;
+        sdoc.reset(160, 160);
+        Painter sp;
+        sp.brush.size = 80.0f;
+        sp.brush.hardness = 1.0f;
+        sp.brush.antialias = 0;
+        sp.brush.sprayingEnabled = true;
+        sp.brush.particleSize = 4.0f;
+        sp.brush.particleDensity = 24;
+        sp.brush.sprayDeviation = 0.0f; // bias = -1.0 -> exact rim
+        sp.begin(sdoc, 80.0f, 80.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        sp.end();
+        sdoc.recomposite();
+        int centerInk = 0, rimInk = 0;
+        for (int y = 0; y < 160; ++y) {
+            for (int x = 0; x < 160; ++x) {
+                if (((sdoc.compositePixel8(x, y) >> 24) & 0xFFu) == 0u) continue;
+                const float dist = std::hypot(float(x) + 0.5f - 80.0f, float(y) + 0.5f - 80.0f);
+                if (dist < 25.0f) ++centerInk;
+                else if (dist >= 36.0f && dist <= 44.0f) ++rimInk;
+            }
+        }
+        check(centerInk == 0 && rimInk > 20,
+              "spray bias -1.0 places particles on the burst rim with empty interior");
+    }
+
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "PASS" : "FAILED", g_failures,
                 g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;
