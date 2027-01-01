@@ -133,14 +133,18 @@ bool buildSut(const std::string &path)
                         "BrushFlow REAL, BrushAutoIntervalType INTEGER, "
                         "BrushSizeUnit INTEGER, BrushUseWaterColor INTEGER, "
                         "BrushWaterColor INTEGER, BrushColorMixingMode INTEGER, "
-                        "BrushLMSLinearity INTEGER)");
+                        "BrushLMSLinearity INTEGER, BrushRotationEffector INTEGER, "
+                        "BrushRotationRandomScale REAL, BrushThickness REAL, "
+                        "BrushVerticalThicknes INTEGER, BrushAdjustFlowByInterval INTEGER, "
+                        "FlickerReduction INTEGER, TextureForPlot INTEGER, "
+                        "TextureDensityEffector BLOB)");
     ok = ok && exec(db, "CREATE TABLE MaterialFile (_PW_ID INTEGER, FileData BLOB)");
 
     sqlite3_stmt *insert = nullptr;
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (1, 42, 36.0, 75.0, 80.0, 20.0, "
                                   "3, 2, 1, 20.0, 30.0, 0, 0.0, 0.0, ?, ?, 65, 2, 0, "
-                                  "1, 2, 1, 3)",
+                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 4, 1, ?)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         const std::string size = effector(0x10, {20}, {{{0.0, 0.0}, {0.5, 0.5}, {1.0, 1.0}}});
@@ -151,8 +155,11 @@ bool buildSut(const std::string &path)
                                           {{{0.0, 0.0}, {1.0, 1.0}},
                                            {{0.0, 1.0}, {1.0, 0.0}},
                                            {{0.0, 0.0}, {1.0, 0.5}}});
+        const std::string density =
+            effector(0x10, {24}, {{{0.0, 0.4}, {1.0, 0.3}}});
         sqlite3_bind_blob(insert, 1, size.data(), int(size.size()), SQLITE_TRANSIENT);
         sqlite3_bind_blob(insert, 2, flow.data(), int(flow.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_blob(insert, 3, density.data(), int(density.size()), SQLITE_TRANSIENT);
         ok = ok && sqlite3_step(insert) == SQLITE_DONE;
         sqlite3_finalize(insert);
     }
@@ -160,7 +167,7 @@ bool buildSut(const std::string &path)
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (2, 43, 999.0, 10.0, 10.0, "
                                   "50.0, 0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, NULL, NULL, 100, 0, 0, "
-                                  "0, 0, 0, 0)",
+                                  "0, 0, 0, 0, 0, 0.0, 100.0, 0, 0, 0, 0, NULL)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         ok = ok && sqlite3_step(insert) == SQLITE_DONE;
@@ -278,10 +285,23 @@ int main(int argc, char **argv)
         check(brush.useWaterColor && brush.colorMixingMode == 2 && brush.mixingSpace == 1
                   && brush.lmsLinearity == 3,
               "the watercolor columns come across: mode 2, perceptual, level 3");
+        // The tip's spin, the dab's thickness, the stabilizer, the interval-driven flow and
+        // the per-dab texture.
+        check(brush.rotationEffector == 195 && std::abs(brush.rotationRandomScale - 0.45f) < 0.01f,
+              "the rotation flags and the random span come across");
+        check(std::abs(brush.thickness - 0.58f) < 0.01f && !brush.thicknessVertical,
+              "the thickness comes as a fraction, and which way it squeezes");
+        check(brush.adjustFlowByInterval && brush.flickerReduction == 4 && brush.textureForPlot,
+              "the interval flow, the stabilizer and the per-dab texture come across");
+        check(brush.dynamics.find(DynParam::TextureDepth, Sensor::Pressure) != nullptr,
+              "the texture's depth is shaped by the pressure");
         const SutMapped wet = sutMapBrush(brush);
         check(wet.brush.colorMixing && wet.brush.colorMixingMode == 2
                   && wet.brush.perceptualMixing,
               "the brush paints smear in the perceptual space");
+        check(std::abs(wet.brush.thickness - 0.58f) < 0.01f && wet.brush.textureApplyPerPlot
+                  && wet.brush.adjustDensityByGap,
+              "the mapped brush carries the thickness, the per-dab texture and the interval flow");
     }
 
     const std::string notABrush = (std::filesystem::temp_directory_path() / "prisma_sut_test.txt").string();

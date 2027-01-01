@@ -63,6 +63,7 @@ const char *dynParamKey(DynParam param)
     case DynParam::AmountOfPaint: return "amountOfPaint";
     case DynParam::DensityOfPaint: return "densityOfPaint";
     case DynParam::Blur: return "blur";
+    case DynParam::TextureDepth: return "textureDepth";
     case DynParam::Count: return "count";
     }
     return "";
@@ -77,6 +78,7 @@ bool dynParamFromKey(const std::string &key, DynParam &out)
     if (key == "amountOfPaint") { out = DynParam::AmountOfPaint; return true; }
     if (key == "densityOfPaint") { out = DynParam::DensityOfPaint; return true; }
     if (key == "blur") { out = DynParam::Blur; return true; }
+    if (key == "textureDepth") { out = DynParam::TextureDepth; return true; }
     return false;
 }
 

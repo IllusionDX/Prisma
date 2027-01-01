@@ -21,6 +21,9 @@ struct Dab {
     float aspect = 1.0f;    // 0.05..1.0 thickness ratio (1.0 = round)
     bool flipH = false;
     bool flipV = false;
+    // How much of the texture's depth this dab takes, shaped by the dynamics: 1 is the
+    // brush's own depth.
+    float textureDepth = 1.0f;
 };
 
 // One sample of a stroke as the hand reported it, after the stabilizer. An engine

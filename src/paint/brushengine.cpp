@@ -26,7 +26,7 @@ public:
 
     IntRect dab(const Dab &d) override {
         if (!mask_ || !brush_) return {};
-        const DabTexture texture = brush_->dabTexture();
+        const DabTexture texture = brush_->dabTexture(d.textureDepth);
         if (tip_) {
             const bool simpleTip = d.aspect >= 0.999f && !d.flipH && !d.flipV && !texture.usesExtendedParams();
             if (raster_ && simpleTip)
@@ -58,6 +58,11 @@ public:
         const DabTexture texture = brush_->dabTexture();
         if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams()) {
             return BrushEngine::dabBatch(dabs, count);
+        }
+        // A batch is stamped under one texture: a dab whose dynamics changed the depth
+        // takes the per-dab path instead.
+        for (size_t i = 0; i < count; ++i) {
+            if (dabs[i].textureDepth != 1.0f) return BrushEngine::dabBatch(dabs, count);
         }
 
         const float aa = antialiasBand(brush_->antialias);

@@ -383,6 +383,19 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.antialias = std::clamp(int(variant.number("AntiAlias", 2.0)), 0, 3);
     // The tip's own base rotation, in degrees, which is a turn of a circle here.
     out.angle = float(std::fmod(std::max(0.0, variant.number("BrushRotation", 0.0)) / 360.0, 1.0));
+    // The tip's spin: the flag word that says what turns it, and the span of the random
+    // turn.
+    out.rotationEffector = int(variant.number("BrushRotationEffector", 0.0));
+    out.rotationRandomScale =
+        float(std::clamp(variant.number("BrushRotationRandomScale", 0.0) / 100.0, 0.0, 1.0));
+    // The dab's thickness and whether the squeeze runs vertically.
+    out.thickness = float(std::clamp(variant.number("BrushThickness", 100.0) / 100.0, 0.05, 1.0));
+    out.thicknessVertical = variant.number("BrushVerticalThicknes", 0.0) != 0.0;
+    // The interval-driven flow, the stabilizer, and the texture read per dab rather than
+    // per canvas.
+    out.adjustFlowByInterval = variant.number("BrushAdjustFlowByInterval", 0.0) != 0.0;
+    out.flickerReduction = std::clamp(int(variant.number("FlickerReduction", 0.0)), 0, 15);
+    out.textureForPlot = variant.number("TextureForPlot", 0.0) != 0.0;
     out.compositeMode = int(variant.number("CompositeMode", 0.0));
     out.compositeKnown = sutCompositeFromValue(out.compositeMode, out.composite);
     if (!out.compositeKnown) out.composite = SutComposite::Normal;
@@ -412,6 +425,9 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     addEffector(variant.blob("BrushMixColorEffector"), DynParam::AmountOfPaint, out.dynamics);
     addEffector(variant.blob("BrushMixAlphaEffector"), DynParam::DensityOfPaint, out.dynamics);
     addEffector(variant.blob("BrushBlurEffector"), DynParam::Blur, out.dynamics);
+    // The texture's depth answers to the same sensors: the press can show or hide the
+    // pattern.
+    addEffector(variant.blob("TextureDensityEffector"), DynParam::TextureDepth, out.dynamics);
     // The deposit: the flow is the dab's own strength, which is the parameter this
     // program's opacity dynamic shapes; the opacity curve is the fallback, for a brush
     // that shaped the stroke's ceiling instead.

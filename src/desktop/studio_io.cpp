@@ -924,6 +924,12 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.hardness = std::clamp(mapped.brush.hardness, 0.0f, 1.0f);
     out.spacing = std::clamp(mapped.brush.spacing, 0.02f, 2.0f);
     out.angle = mapped.brush.angle;
+    // The dab's shape and the terms that shape the paint per dab: thickness and its
+    // direction, the interval-driven flow, and the stabilizer level.
+    out.thickness = std::clamp(mapped.brush.thickness, 0.05f, 1.0f);
+    out.thickness_direction = std::clamp(mapped.brush.thicknessDirection, 0, 1);
+    out.adjust_density_by_gap = mapped.brush.adjustDensityByGap;
+    out.stabilizer = std::clamp(sut.flickerReduction, 0, 15);
     out.antialias = std::clamp(mapped.brush.antialias, 0, 3);
     out.blend_mode = mapped.brush.blend;
     // The watercolor model travels whole: the mode, the paint load, the density of the
@@ -944,6 +950,7 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.texture_angle = mapped.brush.textureAngle;
     out.texture_depth = std::clamp(mapped.brush.textureDepth, 0.0f, 1.0f);
     out.texture_mode = std::clamp(sut.textureComposite, 0, 4);
+    out.texture_apply_per_plot = sut.textureForPlot;
     out.texture_brightness = std::clamp(static_cast<float>(sut.textureBrightness) * 0.01f, -1.0f, 1.0f);
     out.texture_contrast = std::clamp(static_cast<float>(sut.textureContrast) * 0.01f, -1.0f, 1.0f);
 
@@ -1003,11 +1010,20 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     if (const auto* dmb = sut.dynamics.find(prisma::DynParam::Blur, prisma::Sensor::Pressure)) {
         if (curve_varies(dmb->curve)) out.pressure_mix_blur_curve = dmb->curve;
     }
+    if (const auto* dtx =
+            sut.dynamics.find(prisma::DynParam::TextureDepth, prisma::Sensor::Pressure)) {
+        if (curve_varies(dtx->curve)) out.pressure_texture_curve = dtx->curve;
+    }
     if (const auto* rop = sut.dynamics.find(prisma::DynParam::Opacity, prisma::Sensor::Random)) {
         out.opacity_jitter = std::clamp(1.0f - curve_span_min(rop->curve), 0.0f, 1.0f);
     }
 
     out.angle_follow_direction = sut.dynamics.find(prisma::DynParam::Angle, prisma::Sensor::Direction) != nullptr;
+    // The tip's spin flags: bit 0x40 makes it follow the stroke's direction, bit 0x80 adds
+    // a random turn over a span of BrushRotationRandomScale.
+    if ((sut.rotationEffector & 0x40) != 0) out.angle_follow_direction = true;
+    if ((sut.rotationEffector & 0x80) != 0 && sut.rotationRandomScale > 0.0f)
+        out.rotation_random = sut.rotationRandomScale;
     out.angle_tilt = (sut.dynamics.find(prisma::DynParam::Angle, prisma::Sensor::TiltX) != nullptr) ||
                      (sut.dynamics.find(prisma::DynParam::Angle, prisma::Sensor::TiltY) != nullptr);
     if (const auto* rang = sut.dynamics.find(prisma::DynParam::Angle, prisma::Sensor::Random)) {

@@ -63,7 +63,14 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.textureScale = in.textureScale;
     b.textureAngle = in.textureRotate;
     b.textureDepth = in.hasTexture ? in.textureDensity : 0.0f;
+    b.textureApplyPerPlot = in.textureForPlot;
     if (in.hasTexture) out.texturePng = in.texturePng;
+
+    // The dab's shape: its thickness ratio and which way the squeeze runs.
+    b.thickness = std::clamp(in.thickness, 0.05f, 1.0f);
+    b.thicknessDirection = in.thicknessVertical ? 1 : 0;
+    // A wide interval lays more paint per dab when the file asks for it.
+    b.adjustDensityByGap = in.adjustFlowByInterval;
     return out;
 }
 

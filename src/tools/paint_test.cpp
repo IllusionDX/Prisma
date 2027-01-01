@@ -2328,6 +2328,44 @@ int main() {
         check(plainClear == 0, "and a depth of nothing leaves the stroke solid");
     }
 
+    // The texture's depth answers to the pen the way the brush's other numbers do: a light
+    // press shows less of the pattern.
+    {
+        const auto clearColumns = [](bool shaped) {
+            Document doc;
+            doc.reset(256, 256);
+            Painter p;
+            p.brush.size = 60.0f;
+            p.brush.texture.width = 8;
+            p.brush.texture.height = 8;
+            p.brush.texture.level.assign(64, 255);
+            for (int y = 0; y < 8; ++y)
+                for (int x = 0; x < 4; ++x)
+                    p.brush.texture.level[size_t(y) * 8 + size_t(x)] = 0;
+            p.brush.textureScale = 1.0f;
+            p.brush.textureDepth = 1.0f;
+            if (shaped) {
+                Curve identity;
+                identity.setPoints({{0.0f, 0.0f}, {1.0f, 1.0f}});
+                p.dynamics.add(DynParam::TextureDepth, Sensor::Pressure, identity);
+            }
+            p.begin(doc, 40.0f, 128.0f, 0.25f, 0xFF000000u, false, 0.0f);
+            for (int i = 1; i <= 20; ++i)
+                p.move(40.0f + i * 8.0f, 128.0f, 0.25f, float(i) * 8.0f);
+            p.end();
+            doc.recomposite();
+            int clear = 0;
+            for (int x = 60; x < 84; ++x)
+                if (alphaAt(doc, x, 128) <= 8) ++clear;
+            return clear;
+        };
+        const int plain = clearColumns(false);
+        const int shaped = clearColumns(true);
+        std::printf("     texture depth: %d clear plain / %d shaped\n", plain, shaped);
+        check(plain >= 8 && shaped < plain - 2,
+              "the pressure shapes the texture's depth");
+    }
+
     // The eraser removes alpha instead of adding color.
     {
         Document doc;

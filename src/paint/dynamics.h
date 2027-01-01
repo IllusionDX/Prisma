@@ -42,6 +42,9 @@ enum class DynParam {
     DensityOfPaint,
     // The radius of the pickup blur on the same sensors.
     Blur,
+    // How much of the pattern the coverage takes, on the same sensors: zero is a brush
+    // with no texture at all.
+    TextureDepth,
     Count,
 };
 

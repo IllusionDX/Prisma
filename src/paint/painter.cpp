@@ -643,6 +643,8 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     float turn = brush.angle
                  + (dynamics.empty(DynParam::Angle) ? 0.0f
                                                     : dynamics.factor(DynParam::Angle, readings));
+    if (brush.rotationRandom > 0.0f)
+        turn += (nextRandom() - 0.5f) * brush.rotationRandom;
     if (brush.thickness < 0.999f && brush.thicknessDirection == 1)
         turn += 0.25f; // 90 deg vertical squeeze
     const float angle = turn * kTwoPi;
@@ -663,8 +665,11 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
                      : brush.flipVertical == 2 ? ((dabIndex_ & 1u) != 0u)
                      : false;
     ++dabIndex_;
+    const float textureDepth =
+        dynamics.empty(DynParam::TextureDepth) ? 1.0f
+                                               : dynamics.factor(DynParam::TextureDepth, readings);
     out = Dab{x + offsetX, y + offsetY, radius, flow, angle, std::clamp(brush.thickness, 0.05f, 1.0f),
-              flipH, flipV};
+              flipH, flipV, textureDepth};
     return true;
 }
 

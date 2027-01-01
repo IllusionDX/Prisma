@@ -41,6 +41,9 @@ struct Brush {
     // scatter. An Angle-less Scatter curve multiplies it, so a curve on the random sensor
     // spreads a line the way a spray does.
     float scatter = 0.0f;
+    // The span of the random per-dab turn, in turns of a circle, centred on zero: the
+    // tip's own jitter when the brush spins randomly.
+    float rotationRandom = 0.0f;
     // The pattern the deposit is modulated by, and how it is read: `textureScale` is image
     // pixels per texel, `textureAngle` turns it (in turns of a circle) and `textureDepth` is
     // how much of the pattern the coverage takes - zero is a brush with no texture at all.
@@ -126,10 +129,14 @@ struct Brush {
     bool postCorrection = false;
     int postCorrectionStrength = 2;
 
-    // The pattern as the engines hand it to the stamp loop.
-    DabTexture dabTexture() const {
-        return DabTexture{textureDepth > 0.0f && texture.valid() ? &texture : nullptr,
-                          textureScale, textureAngle, textureDepth,
+    // The pattern as the engines hand it to the stamp loop; `depthScale` is what a dab's
+    // dynamics made of the depth.
+    DabTexture dabTexture(float depthScale = 1.0f) const {
+        float depth = textureDepth * depthScale;
+        if (depth < 0.0f) depth = 0.0f;
+        if (depth > 1.0f) depth = 1.0f;
+        return DabTexture{depth > 0.0f && texture.valid() ? &texture : nullptr,
+                          textureScale, textureAngle, depth,
                           textureBrightness, textureContrast, textureEmphasizeDensity,
                           textureMode, textureApplyPerPlot};
     }

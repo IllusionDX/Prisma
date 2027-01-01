@@ -853,6 +853,7 @@ uint64_t BrushPreset::preview_hash() const noexcept {
     fnv1a_val(h, angle_follow_direction);
     fnv1a_val(h, angle_tilt);
     fnv1a_val(h, angle_jitter);
+    fnv1a_val(h, rotation_random);
     fnv1a_val(h, flip_horizontal);
     fnv1a_val(h, flip_vertical);
 
@@ -1013,6 +1014,7 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     b.thickness = std::clamp(bp.thickness, 0.05f, 1.0f);
     b.thicknessDirection = std::clamp(bp.thickness_direction, 0, 1);
     b.angle = bp.angle;
+    b.rotationRandom = std::clamp(bp.rotation_random, 0.0f, 1.0f);
     b.flipHorizontal = std::clamp(bp.flip_horizontal, 0, 2);
     b.flipVertical = std::clamp(bp.flip_vertical, 0, 2);
     b.adjustDensityByGap = bp.adjust_density_by_gap;
@@ -1142,6 +1144,10 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     if (!bp.pressure_mix_blur_curve.identity()) {
         painter.dynamics.add(prisma::DynParam::Blur, prisma::Sensor::Pressure,
                              bp.pressure_mix_blur_curve);
+    }
+    if (!bp.pressure_texture_curve.identity()) {
+        painter.dynamics.add(prisma::DynParam::TextureDepth, prisma::Sensor::Pressure,
+                             bp.pressure_texture_curve);
     }
 
     if (bp.angle_follow_direction) {
@@ -1329,6 +1335,7 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
                 {"angleFollowDirection", p.angle_follow_direction},
                 {"angleTilt", p.angle_tilt},
                 {"angleJitter", p.angle_jitter},
+                {"rotationRandom", p.rotation_random},
                 {"flipHorizontal", p.flip_horizontal},
                 {"flipVertical", p.flip_vertical},
                 {"sprayingEnabled", p.spraying_enabled},
@@ -1392,6 +1399,7 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
             if (!p.pressure_mix_color_curve.identity())
                 pj["pressureMixColorCurve"] = serialize_curve_json(p.pressure_mix_color_curve);
                 pj["pressureMixBlurCurve"] = serialize_curve_json(p.pressure_mix_blur_curve);
+                pj["pressureTextureCurve"] = serialize_curve_json(p.pressure_texture_curve);
             if (!p.pressure_mix_alpha_curve.identity())
                 pj["pressureMixAlphaCurve"] = serialize_curve_json(p.pressure_mix_alpha_curve);
             presets_arr.push_back(std::move(pj));
@@ -1499,6 +1507,7 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.blur_link_size = pj.value("blurLinkSize", bp.blur_link_size);
                 if (pj.contains("pressureMixColorCurve")) deserialize_curve_json(pj["pressureMixColorCurve"], bp.pressure_mix_color_curve);
                 if (pj.contains("pressureMixBlurCurve")) deserialize_curve_json(pj["pressureMixBlurCurve"], bp.pressure_mix_blur_curve);
+                if (pj.contains("pressureTextureCurve")) deserialize_curve_json(pj["pressureTextureCurve"], bp.pressure_texture_curve);
                 if (pj.contains("pressureMixAlphaCurve")) deserialize_curve_json(pj["pressureMixAlphaCurve"], bp.pressure_mix_alpha_curve);
 
                 bp.color_jitter_per_dab = pj.value("colorJitterPerDab", bp.color_jitter_per_dab);
@@ -1521,6 +1530,7 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.angle_follow_direction = pj.value("angleFollowDirection", bp.angle_follow_direction);
                 bp.angle_tilt = pj.value("angleTilt", bp.angle_tilt);
                 bp.angle_jitter = std::clamp(pj.value("angleJitter", bp.angle_jitter), 0.0f, 1.0f);
+                bp.rotation_random = std::clamp(pj.value("rotationRandom", bp.rotation_random), 0.0f, 1.0f);
                 bp.flip_horizontal = std::clamp(pj.value("flipHorizontal", bp.flip_horizontal), 0, 2);
                 bp.flip_vertical = std::clamp(pj.value("flipVertical", bp.flip_vertical), 0, 2);
 

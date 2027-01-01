@@ -139,6 +139,8 @@ struct BrushPreset {
     prisma::Curve pressure_mix_color_curve{};
     prisma::Curve pressure_mix_alpha_curve{};
     prisma::Curve pressure_mix_blur_curve{};
+    // The texture's depth through the pen: a light touch can show more of the pattern.
+    prisma::Curve pressure_texture_curve{};
 
     // 3. Color Jitter (per-dab & per-stroke)
     bool color_jitter_per_dab = false;
@@ -164,6 +166,9 @@ struct BrushPreset {
     bool angle_follow_direction = false;
     bool angle_tilt = false;
     float angle_jitter = 0.0f;
+    // The span of the random per-dab turn, in turns of a circle, centred on zero: the tip
+    // spins within plus or minus half of it from dab to dab.
+    float rotation_random = 0.0f;
     int flip_horizontal = 0;     // 0=Off, 1=Random, 2=Alternate
     int flip_vertical = 0;
     prisma::TipMask tip{};

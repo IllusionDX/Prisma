@@ -41,6 +41,15 @@ struct SutBrush {
     int antialias = 2;        // AntiAlias, 0..3: the same four levels this program has
     // BrushRotation, in turns of a circle: the tip's own base rotation.
     float angle = 0.0f;
+    // The tip's spin: BrushRotationEffector is the flag word that says what turns it (0x01
+    // the base angle, 0x40 the stroke's direction, 0x80 a random turn) and
+    // BrushRotationRandomScale (percent) is the span that turn covers, centred on zero.
+    int rotationEffector = 0;
+    float rotationRandomScale = 0.0f;   // 0..1 turns
+    // BrushThickness: the dab's thickness ratio, percent of its size, and whether the
+    // squeeze runs vertically (BrushVerticalThicknes).
+    float thickness = 1.0f;
+    bool thicknessVertical = false;
     int compositeMode = 0;    // CompositeMode, as the file writes it
     // The same value, typed: what the mode is called and what this program can do about
     // it is sutCompositePlan(). One numbering for every tool - an eraser may store any
@@ -88,6 +97,13 @@ struct SutBrush {
     int textureComposite = 0;       // TextureCompositeMode, as the file writes it
     int textureBrightness = 0;
     int textureContrast = 0;
+    // TextureForPlot: the pattern is read from each dab's own centre instead of the canvas.
+    bool textureForPlot = false;
+    // BrushAdjustFlowByInterval: the flow follows the dab interval (a wide interval lays
+    // more paint per dab).
+    bool adjustFlowByInterval = false;
+    // FlickerReduction: the stabilizer level, 0..15 - the same range this program uses.
+    int flickerReduction = 0;
 };
 
 // Reads one. False, with a reason in `error`, when the file is not a brush this reader
