@@ -2450,6 +2450,29 @@ int main() {
         check(built >= 200, "and without the flag the dabs build up");
     }
 
+    // ---- the batch contract's evaluator agrees with the reference stamp ----
+    //
+    // The soft profile rides in the batch descriptor the SIMD and GPU kernels evaluate; the
+    // scalar backend must land on the reference stamp's coverage.
+    {
+        StrokeMask ref;
+        ref.reset(64, 64);
+        ref.stamp(32.0f, 32.0f, 20.0f, 0.5f, 1.0f, 2.5f, DabTexture{});
+        StrokeMask got;
+        got.reset(64, 64);
+        const PreparedDab pd = prepareRoundDab(32.0f, 32.0f, 20.0f, 0.5f, 1.0f, 2.5f);
+        auto backend = RasterBackendRegistry::createExact(RasterBackendKind::Scalar);
+        check(!pd.empty() && backend != nullptr, "the soft dab builds a batch descriptor");
+        if (!pd.empty() && backend) {
+            backend->stampRoundBatch(got, &pd, 1, DabTexture{});
+            int worst = 0;
+            for (int y = 0; y < 64; ++y)
+                for (int x = 0; x < 64; ++x)
+                    worst = std::max(worst, std::abs(int(ref.coverage(x, y)) - int(got.coverage(x, y))));
+            check(worst <= 1, "the batch evaluator matches the reference stamp on a soft dab");
+        }
+    }
+
     // ---- the brush style model: effector graphs, the hardness profile, the dab plot ----
     {
         // A three-point graph is one quadratic span; the graph value is the share it hands
@@ -3042,13 +3065,12 @@ int main() {
             return float(rng >> 8) * (1.0f / 16777216.0f);
         };
         const float radiiPool[] = {0.22f, 0.45f, 1.2f, 6.5f, 18.0f, 48.0f, 115.0f, 185.0f};
+        const float hardPool[] = {0.0f, 0.25f, 0.65f, 1.0f};
         for (int i = 0; i < 180; ++i) {
             const float cx = 80.0f + nextF() * 864.0f;
             const float cy = 80.0f + nextF() * 864.0f;
             const float radius = radiiPool[i % 8] * (0.85f + 0.3f * nextF());
-            // The batch contract carries the hard disc with its AA rim; soft dabs hold the
-            // hardness profile and take the reference stamp instead.
-            const float hardness = 1.0f;
+            const float hardness = hardPool[(i / 8) % 4];
             const float aa = kAntialiasBands[(i / 32) % kAntialiasCount];
             const float flow = 0.20f + 0.80f * nextF();
             const PreparedDab pd = prepareRoundDab(cx, cy, radius, hardness, flow, aa);
@@ -3173,7 +3195,7 @@ int main() {
             const float t = float(i) / 239.0f;
             const float x = 220.0f + t * 1160.0f;
             const float y = 600.0f + std::sin(t * 9.0f) * 320.0f;
-            benchDabs.push_back(prepareRoundDab(x, y, 150.0f, 1.0f, 0.85f, 1.5f));
+            benchDabs.push_back(prepareRoundDab(x, y, 150.0f, 0.35f, 0.85f, 1.5f));
         }
         const auto runBench = [&](RasterBackendKind kind, const char* label) {
             auto b = RasterBackendRegistry::createExact(kind);
@@ -3203,7 +3225,7 @@ int main() {
                 const float t = float(i) / 59.0f;
                 const float x = 550.0f + t * 900.0f;
                 const float y = 700.0f + std::sin(t * 4.5f) * 180.0f;
-                giantDabs.push_back(prepareRoundDab(x, y, 500.0f, 1.0f, 0.9f, 1.5f));
+                giantDabs.push_back(prepareRoundDab(x, y, 500.0f, 0.4f, 0.9f, 1.5f));
             }
             const auto runResident = [&](RasterBackendKind kind, StrokeMask& outMask,
                                          double& totalMs, RasterStats& outStats) -> bool {
@@ -3361,7 +3383,7 @@ int main() {
                 Painter pp;
                 pp.setRasterBackend(RasterBackendKind::VulkanCompute);
                 pp.brush.size = 160.0f;
-                pp.brush.hardness = 1.0f;
+                pp.brush.hardness = 0.7f;
                 pp.brush.opacity = 1.0f;
                 pp.brush.spacing = 0.25f;
                 pp.brush.accumulation = StrokeAccumulation::Wash;
@@ -3529,7 +3551,7 @@ int main() {
                     Painter p;
                     p.setRasterBackend(useGpu ? RasterBackendKind::VulkanCompute : RasterBackendKind::Avx2);
                     p.brush.size = 180.0f;
-                    p.brush.hardness = 1.0f;
+                    p.brush.hardness = 0.75f;
                     p.brush.opacity = 1.0f;
                     p.brush.spacing = 0.25f;
                     p.brush.accumulation = StrokeAccumulation::Wash;
@@ -3615,7 +3637,7 @@ int main() {
                         2600.0f + float(i) * 85.0f,
                         3072.0f + std::sin(float(i) * 0.4f) * 140.0f,
                         2500.0f, // 5000px diameter!!
-                        1.0f,
+                        0.75f,
                         0.85f,
                         1.5f));
                 }

@@ -43,9 +43,7 @@ public:
         if (texture.usesExtendedParams()) {
             return mask_->stamp(d.x, d.y, d.radius, brush_->hardness, d.flow, aa, texture);
         }
-        // The raster batch contract is a single band: a hard disc with its AA rim. A soft
-        // dab carries the hardness profile and stamps through the reference path.
-        if (raster_ && brush_->hardness >= 0.99999999f) {
+        if (raster_) {
             const PreparedDab pd = prepareRoundDab(d.x, d.y, d.radius, brush_->hardness,
                                                    d.flow, aa);
             if (pd.empty()) return {};
@@ -57,8 +55,7 @@ public:
     IntRect dabBatch(const Dab *dabs, size_t count) override {
         if (!mask_ || !brush_ || !dabs || count == 0) return {};
         const DabTexture texture = brush_->dabTexture();
-        if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams() ||
-            brush_->hardness < 0.99999999f) {
+        if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams()) {
             return BrushEngine::dabBatch(dabs, count);
         }
         // A batch is stamped under one texture: a dab whose dynamics changed the depth

@@ -39,18 +39,20 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
     const __m256 vCx = _mm256_set1_ps(d.x);
     const __m256 vInner2 = _mm256_set1_ps(d.inner2);
     const __m256 vOuter2 = _mm256_set1_ps(d.outer2);
-    const __m256 vMid = _mm256_set1_ps(d.mid);
-    const __m256 vInvBand = _mm256_set1_ps(d.invBand);
+    const __m256 vRadius = _mm256_set1_ps(d.radius);
+    const __m256 vInvRadius = _mm256_set1_ps(d.invRadius);
+    const __m256 vAaBand = _mm256_set1_ps(d.aaBand);
+    const __m256 vProfile = _mm256_set1_ps(d.profile);
+    const __m256 vInvSpan = _mm256_set1_ps(d.invSpan);
+    const __m256 vJoin = _mm256_set1_ps(d.join);
     const __m256 vScaleAlpha = _mm256_set1_ps(d.scaleAlpha);
     const __m256 vZero = _mm256_setzero_ps();
-    const __m256 vHalf = _mm256_set1_ps(0.5f);
     const __m256 vOne = _mm256_set1_ps(1.0f);
     const __m256 vTwo = _mm256_set1_ps(2.0f);
-    const __m256 vThree = _mm256_set1_ps(3.0f);
     const __m256 vMax255 = _mm256_set1_ps(255.0f);
     const __m256 vOffsets = _mm256_setr_ps(0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f);
-    const bool linearRim = (d.flags & kDabFlagLinearRim) != 0u;
-    const bool binaryHard = (d.flags & kDabFlagBinaryHard) != 0u;
+    const bool hasProfile = (d.flags & kDabFlagProfile) != 0u;
+    const bool hasAa = d.aaBand > 0.0f;
     const uint8_t fullByte = static_cast<uint8_t>(std::clamp(d.scaleAlpha, 0.0f, 255.0f));
 
     for (int py = row0; py < row1; ++py) {
@@ -84,26 +86,25 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
                 continue;
             }
 
-            __m256 vVal;
-            if (binaryHard) {
-                vVal = _mm256_and_ps(insideInner, vScaleAlpha);
-            } else {
-                const __m256 vDist = _mm256_sqrt_ps(vDist2);
-                const __m256 vDiff = _mm256_sub_ps(vDist, vMid);
-                const __m256 vRawT = _mm256_sub_ps(vHalf, _mm256_mul_ps(vDiff, vInvBand));
-                const __m256 vT = _mm256_min_ps(vOne, _mm256_max_ps(vZero, vRawT));
-                __m256 vShape;
-                if (linearRim) {
-                    vShape = vT;
-                } else {
-                    const __m256 vT2 = _mm256_mul_ps(vT, vT);
-                    const __m256 vPoly = _mm256_sub_ps(vThree, _mm256_mul_ps(vTwo, vT));
-                    vShape = _mm256_mul_ps(vT2, vPoly);
-                }
-                const __m256 vRimVal = _mm256_mul_ps(vShape, vScaleAlpha);
-                const __m256 vMaskedRim = _mm256_and_ps(insideOuter, vRimVal);
-                vVal = _mm256_blendv_ps(vMaskedRim, vScaleAlpha, insideInner);
+            const __m256 vDist = _mm256_sqrt_ps(vDist2);
+            __m256 vCov = vOne;
+            if (hasProfile) {
+                const __m256 vDn = _mm256_mul_ps(vDist, vInvRadius);
+                const __m256 vE = _mm256_mul_ps(_mm256_sub_ps(vDn, vProfile), vInvSpan);
+                const __m256 vOneMinusE = _mm256_sub_ps(vOne, vE);
+                const __m256 vHi = _mm256_mul_ps(_mm256_mul_ps(vTwo, vOneMinusE), vOneMinusE);
+                const __m256 vLo = _mm256_sub_ps(vOne, _mm256_mul_ps(_mm256_mul_ps(vTwo, vE), vE));
+                const __m256 vGe = _mm256_cmp_ps(vDn, vJoin, _CMP_GE_OQ);
+                const __m256 vShape = _mm256_blendv_ps(vLo, vHi, vGe);
+                const __m256 vGt = _mm256_cmp_ps(vDn, vProfile, _CMP_GT_OQ);
+                vCov = _mm256_blendv_ps(vOne, vShape, vGt);
             }
+            if (hasAa) {
+                const __m256 vRim = _mm256_div_ps(_mm256_sub_ps(vRadius, vDist), vAaBand);
+                const __m256 vRimC = _mm256_max_ps(vZero, _mm256_min_ps(vRim, vOne));
+                vCov = _mm256_mul_ps(vCov, vRimC);
+            }
+            const __m256 vVal = _mm256_and_ps(insideOuter, _mm256_mul_ps(vCov, vScaleAlpha));
 
             const __m256 vClamped = _mm256_min_ps(vMax255, _mm256_max_ps(vZero, vVal));
             const __m256i vI32 = _mm256_cvttps_epi32(vClamped);
@@ -122,16 +123,22 @@ inline void stampDabIntoTileAvx2(const PreparedDab& d, int tx, int ty, uint8_t* 
             const float dist2 = dx * dx + dy2;
             if (dist2 >= d.outer2) continue;
 
-            float val = 0.0f;
-            if (dist2 <= d.inner2) {
-                val = d.scaleAlpha;
-            } else if (binaryHard) {
-                continue;
-            } else {
+            float val = d.scaleAlpha;
+            if (dist2 > d.inner2) {
                 const float dist = std::sqrt(dist2);
-                const float t = std::clamp(0.5f - (dist - d.mid) * d.invBand, 0.0f, 1.0f);
-                const float shape = linearRim ? t : (t * t * (3.0f - 2.0f * t));
-                val = shape * d.scaleAlpha;
+                float cov = 1.0f;
+                if (hasProfile) {
+                    const float dn = dist * d.invRadius;
+                    if (dn > d.profile) {
+                        const float e = (dn - d.profile) * d.invSpan;
+                        cov = dn >= d.join ? 2.0f * (1.0f - e) * (1.0f - e) : 1.0f - 2.0f * e * e;
+                    }
+                }
+                if (hasAa) {
+                    const float rim = (d.radius - dist) / d.aaBand;
+                    if (rim < 1.0f) cov *= rim > 0.0f ? rim : 0.0f;
+                }
+                val = cov * d.scaleAlpha;
             }
 
             const uint8_t v = static_cast<uint8_t>(std::clamp(val, 0.0f, 255.0f));

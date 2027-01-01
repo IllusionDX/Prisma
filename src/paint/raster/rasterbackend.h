@@ -42,20 +42,23 @@ inline const char* rasterBackendName(RasterBackendKind kind) {
     return "Unknown";
 }
 
-// Bit flags stored in PreparedDab::flags (shared with HLSL compute shader).
-inline constexpr uint32_t kDabFlagLinearRim = 1u << 0;
-inline constexpr uint32_t kDabFlagBinaryHard = 1u << 1;
+// Bit flags stored in PreparedDab::flags (shared with the compute shaders).
+inline constexpr uint32_t kDabFlagProfile = 1u << 0;   // the hardness profile is in play
 
-// Canonical 48-byte IEEE-754 round-dab descriptor shared identically across
-// Scalar CPU, AVX2 SIMD, and D3D11 HLSL StructuredBuffer<PreparedDab>.
+// Canonical 64-byte IEEE-754 round-dab descriptor shared identically across Scalar CPU,
+// SSE2, AVX2 SIMD and the compute shaders (GLSL/HLSL StructuredBuffer<PreparedDab>).
 struct alignas(16) PreparedDab {
     float x = 0.0f;           // center X in image pixels
     float y = 0.0f;           // center Y in image pixels
+    float radius = 0.0f;      // the dab's radius
+    float invRadius = 0.0f;   // 1 / radius
+    float outer2 = 0.0f;      // dist2 >= outer2 => nothing
     float inner2 = -1.0f;     // dist2 <= inner2 => full scaleAlpha
-    float outer2 = 0.0f;      // dist2 >= outer2 => 0
-    float mid = 0.0f;         // rim midpoint
-    float invBand = 0.0f;     // 1.0f / band (0 when binary hard edge)
-    float scaleAlpha = 0.0f;  // subpixelScale * clamp(flow, 0, 1) * 255.0f
+    float aaBand = 0.0f;      // the AA rim band in pixels (0 = none)
+    float profile = 1.0f;     // hardness profile: full inside this fraction of the radius
+    float invSpan = 0.0f;     // 1 / (1 - profile)
+    float join = 1.0f;        // around this fraction the two quadratic joins meet
+    float scaleAlpha = 0.0f;  // clamp(flow, 0, 1) * 255.0f
     uint32_t flags = 0;       // kDabFlag*
     int32_t x0 = 0;           // inclusive pixel bounds
     int32_t y0 = 0;
@@ -65,21 +68,18 @@ struct alignas(16) PreparedDab {
     bool empty() const { return x1 <= x0 || y1 <= y0 || scaleAlpha <= 0.0f; }
 };
 
-static_assert(sizeof(PreparedDab) == 48,
-              "PreparedDab must stay 48 bytes to match HLSL StructuredBuffer layout");
+static_assert(sizeof(PreparedDab) == 64,
+              "PreparedDab must stay 64 bytes to match the shader layout");
 
-// Converts brush parameters + dab pose into the canonical PreparedDab contract: the hard
-// disc with its linear AA rim (the class band cut to the radius). A soft dab carries the
-// two-join hardness profile, which single band cannot express, so it returns empty and
-// stamps through the reference path instead.
+// Converts brush parameters + dab pose into the canonical PreparedDab contract: the dab's
+// radius, the AA rim band, and the hardness profile (full inside `profile` of the radius,
+// then two quadratic joins to the rim) when the brush is soft.
 inline PreparedDab prepareRoundDab(float x, float y, float radius, float hardness,
                                    float flow, float antialias) {
     PreparedDab out;
     if (radius <= 0.0f || flow <= 0.0f) return out;
-    if (hardness < 0.99999999f) return out;
 
-    const float aa = std::max(0.0f, antialias);
-    const float w = std::min(aa, radius);
+    const BrushDab dab = makeBrushDab(radius, hardness, antialias);
     const int x0 = (int)std::floor(x - radius);
     const int x1 = (int)std::ceil(x + radius) + 1;
     const int y0 = (int)std::floor(y - radius);
@@ -88,19 +88,20 @@ inline PreparedDab prepareRoundDab(float x, float y, float radius, float hardnes
 
     out.x = x;
     out.y = y;
+    out.radius = dab.radius;
+    out.invRadius = dab.invRadius;
     out.outer2 = radius * radius;
-    if (w <= 0.0f) {
-        out.inner2 = radius * radius;
-        out.mid = radius;
-        out.invBand = 0.0f;
-        out.flags = kDabFlagBinaryHard;
-    } else {
-        out.inner2 = (radius - w) * (radius - w);
-        out.mid = radius - w * 0.5f;
-        out.invBand = 1.0f / w;
-        out.flags = kDabFlagLinearRim;
-    }
+    out.aaBand = dab.aaBand;
+    out.profile = dab.profile;
+    out.invSpan = dab.invSpan;
+    out.join = dab.join;
     out.scaleAlpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    out.flags = dab.soft ? kDabFlagProfile : 0u;
+    // The radius inside which the coverage is known to be one: the profile is still full
+    // there and (with an AA class) the rim band has not started.
+    float inner = dab.soft ? dab.profile * radius : radius;
+    if (dab.aaBand > 0.0f) inner = std::min(inner, radius - dab.aaBand);
+    out.inner2 = inner > 0.0f ? inner * inner : -1.0f;
     out.x0 = x0;
     out.y0 = y0;
     out.x1 = x1;

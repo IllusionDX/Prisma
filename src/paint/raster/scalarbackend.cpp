@@ -19,18 +19,22 @@ inline uint8_t evalDabPixelStrict(const PreparedDab& d, int px, int py, const Da
     const float dist2 = dx * dx + dy * dy;
     if (dist2 >= d.outer2) return 0u;
 
-    float val = 0.0f;
-    if (dist2 <= d.inner2) {
-        val = d.scaleAlpha;
-    } else if ((d.flags & kDabFlagBinaryHard) != 0u) {
-        return 0u;
-    } else {
+    float val = d.scaleAlpha;
+    if (dist2 > d.inner2) {
         const float dist = std::sqrt(dist2);
-        const float t = std::clamp(0.5f - (dist - d.mid) * d.invBand, 0.0f, 1.0f);
-        const float shape = (d.flags & kDabFlagLinearRim) != 0u
-                                ? t
-                                : (t * t * (3.0f - 2.0f * t));
-        val = shape * d.scaleAlpha;
+        float cov = 1.0f;
+        if ((d.flags & kDabFlagProfile) != 0u) {
+            const float dn = dist * d.invRadius;
+            if (dn > d.profile) {
+                const float e = (dn - d.profile) * d.invSpan;
+                cov = dn >= d.join ? 2.0f * (1.0f - e) * (1.0f - e) : 1.0f - 2.0f * e * e;
+            }
+        }
+        if (d.aaBand > 0.0f) {
+            const float rim = (d.radius - dist) / d.aaBand;
+            if (rim < 1.0f) cov *= rim > 0.0f ? rim : 0.0f;
+        }
+        val = cov * d.scaleAlpha;
     }
 
     if (texture.active()) val *= texture.scaleCoverage(float(px) + 0.5f, float(py) + 0.5f);

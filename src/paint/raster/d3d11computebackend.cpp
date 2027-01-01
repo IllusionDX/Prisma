@@ -62,10 +62,14 @@ constexpr const char* kRoundDabHlsl = R"HLSL(
 struct PreparedDab {
     float x;
     float y;
-    float inner2;
+    float radius;
+    float invRadius;
     float outer2;
-    float mid;
-    float invBand;
+    float inner2;
+    float aaBand;
+    float profile;
+    float invSpan;
+    float join;
     float scaleAlpha;
     uint  flags;
     int   x0;
@@ -111,27 +115,27 @@ uint evalDabPixel(PreparedDab d, int px, int py) {
         return 0u;
     }
 
-    precise float val = 0.0;
-    if (dist2 <= d.inner2) {
-        val = d.scaleAlpha;
-    } else if ((d.flags & 2u) != 0u) {
-        return 0u;
-    } else {
+    precise float val = d.scaleAlpha;
+    if (dist2 > d.inner2) {
         precise float dist = sqrt(dist2);
-        precise float diff = dist - d.mid;
-        precise float scaled = diff * d.invBand;
-        precise float rawT = 0.5 - scaled;
-        precise float t = clamp(rawT, 0.0, 1.0);
-        precise float shape;
+        precise float cov = 1.0;
         if ((d.flags & 1u) != 0u) {
-            shape = t;
-        } else {
-            precise float t2 = t * t;
-            precise float twoT = 2.0 * t;
-            precise float poly = 3.0 - twoT;
-            shape = t2 * poly;
+            precise float dn = dist * d.invRadius;
+            if (dn > d.profile) {
+                precise float e = (dn - d.profile) * d.invSpan;
+                precise float oneMinusE = 1.0 - e;
+                precise float hi = (2.0 * oneMinusE) * oneMinusE;
+                precise float lo = 1.0 - (2.0 * e) * e;
+                cov = dn >= d.join ? hi : lo;
+            }
         }
-        val = shape * d.scaleAlpha;
+        if (d.aaBand > 0.0) {
+            precise float rim = (d.radius - dist) / d.aaBand;
+            if (rim < 1.0) {
+                cov *= rim > 0.0 ? rim : 0.0;
+            }
+        }
+        val = cov * d.scaleAlpha;
     }
 
     precise float clamped = clamp(val, 0.0, 255.0);
