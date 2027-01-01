@@ -242,6 +242,101 @@ TEST_CASE("Brush library JSON and sidecar persistence round-trip", "[desktop][br
         CHECK(s_out["dark_theme"] == false);
         CHECK(s_out["ui_scale"].get<float>() == Approx(1.25f));
         CHECK(s_out["enable_wintab"] == true);
+
+        // Portable .ptl pack export/import with deduplicated SHA-256 assets
+        const fs::path ptl_pack = tmp_dir / "pack.ptl";
+        fs::remove(ptl_pack, db_ec);
+        BrushFolder pack_folder{};
+        pack_folder.id = "custom_pack";
+        pack_folder.name = "My Pack";
+        BrushPreset p1 = b1;
+        p1.folder_id = pack_folder.id;
+        BrushPreset p2 = b2;
+        p2.folder_id = pack_folder.id;
+        PtlMetadata meta{};
+        meta.pack_name = "Studio Test Pack";
+        meta.author = "Tester";
+        meta.license = "CC0-1.0";
+        REQUIRE(export_brushes_ptl({pack_folder}, {p1, p2}, ptl_pack, meta));
+        CHECK(count_store_assets(ptl_pack) == 4);
+
+        PtlLoadResult loaded_ptl{};
+        REQUIRE(load_ptl(ptl_pack, loaded_ptl));
+        CHECK(loaded_ptl.meta.format == "prisma-brush-pack");
+        CHECK(loaded_ptl.meta.pack_name == "Studio Test Pack");
+        CHECK(loaded_ptl.meta.author == "Tester");
+        CHECK(loaded_ptl.meta.license == "CC0-1.0");
+        CHECK(loaded_ptl.warnings.empty());
+        REQUIRE(loaded_ptl.folders.size() == 1);
+        REQUIRE(loaded_ptl.presets.size() == 2);
+        CHECK(loaded_ptl.presets[0].engine_id == "prisma.classic");
+        CHECK(loaded_ptl.presets[0].extra_tips.size() == 2);
+
+        BrushLibrary imported_lib{};
+        build_default_brush_library(imported_lib);
+        PtlLoadResult import_rep{};
+        REQUIRE(import_ptl_into_library(ptl_pack, imported_lib, &import_rep));
+        CHECK(imported_lib.find_folder_index("custom_pack") >= 0);
+        // Importing the same pack again must assign unique IDs instead of overwriting
+        const size_t before_reimport = imported_lib.presets.size();
+        REQUIRE(import_ptl_into_library(ptl_pack, imported_lib));
+        CHECK(imported_lib.presets.size() == before_reimport + 2);
+
+        // Future engine + unknown fields + extensions must survive save/reload without data loss
+        BrushPreset future{};
+        future.id = "future_oil_1";
+        future.name = "Thick Oil Test";
+        future.engine_id = "prisma.oil";
+        future.engine_version = 2;
+        future.size_px = 32.0f;
+        future.opacity = 0.65f;
+        future.hardness = 0.4f;
+        future.flow = 0.5f;
+        future.spacing = 0.12f;
+        future.preserved_extra_json = nlohmann::json{
+            {"root", {{"futureTag", "v2"}}},
+            {"common", {{"customCommon", 7}}},
+            {"foreign_params", {{"wetness", 0.85}, {"bristleCount", 64}}},
+            {"fallback", {{"size", 28.0}, {"opacity", 0.55}, {"hardness", 0.35},
+                          {"flow", 0.45}, {"spacing", 0.15}}},
+            {"extensions", {{"vendor.demo", {{"enabled", true}}}}}
+        }.dump();
+        const fs::path future_ptl = tmp_dir / "future_oil.ptl";
+        REQUIRE(export_brush_ptl(future, future_ptl));
+
+        PtlLoadResult future_res{};
+        REQUIRE(load_ptl(future_ptl, future_res));
+        REQUIRE(future_res.presets.size() == 1);
+        CHECK(!future_res.warnings.empty()); // warns about unsupported engine prisma.oil
+        const auto& rf = future_res.presets[0];
+        CHECK(rf.engine_id == "prisma.oil");
+        CHECK(rf.engine_version == 2);
+        CHECK(rf.size_px == Approx(28.0f)); // applied fallback
+        CHECK(rf.opacity == Approx(0.55f));
+        CHECK(rf.hardness == Approx(0.35f));
+        CHECK(rf.flow == Approx(0.45f));
+        CHECK(rf.spacing == Approx(0.15f));
+        const nlohmann::json extra_back = nlohmann::json::parse(rf.preserved_extra_json);
+        CHECK(extra_back["foreign_params"]["wetness"].get<double>() == Approx(0.85));
+        CHECK(extra_back["foreign_params"]["bristleCount"].get<int>() == 64);
+        CHECK(extra_back["extensions"]["vendor.demo"]["enabled"] == true);
+        CHECK(extra_back["root"]["futureTag"] == "v2");
+        CHECK(extra_back["common"]["customCommon"].get<int>() == 7);
+
+        // Re-saving inside prisma.db must keep the unrecognized engine's payload intact
+        BrushLibrary fut_lib{};
+        build_default_brush_library(fut_lib);
+        fut_lib.presets.push_back(rf);
+        const fs::path fut_db = tmp_dir / "future_roundtrip.db";
+        REQUIRE(save_brush_library_db(fut_lib, fut_db));
+        BrushLibrary fut_lib2{};
+        REQUIRE(load_brush_library_db(fut_lib2, fut_db));
+        const int fi = fut_lib2.find_preset_index("future_oil_1");
+        REQUIRE(fi >= 0);
+        CHECK(fut_lib2.presets[static_cast<size_t>(fi)].engine_id == "prisma.oil");
+        const nlohmann::json extra_db =
+            nlohmann::json::parse(fut_lib2.presets[static_cast<size_t>(fi)].preserved_extra_json);
+        CHECK(extra_db["foreign_params"]["bristleCount"].get<int>() == 64);
     }
     CHECK(rcus.particle_density == 7);
 #ifdef PRISMA_HAVE_PNG

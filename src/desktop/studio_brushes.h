@@ -95,7 +95,7 @@ const std::vector<BuiltInBrushTextureEntry>& builtin_brush_textures();
 const BuiltInBrushTextureEntry* find_builtin_brush_texture(const std::string& id);
 
 struct BrushPreset {
-    // Identity & folder organization
+    // Identity, engine metadata & folder organization
     std::string id;
     std::string name;
     std::string folder_id = "brush";
@@ -104,6 +104,11 @@ struct BrushPreset {
     bool is_builtin = false;
     bool is_fill_preset = false;
     int fill_tolerance = 32;
+    std::string engine_id = "prisma.classic";
+    int engine_version = 1;
+    // Serialized JSON carrying unknown envelope/common/params/extensions keys (or full params
+    // for an unrecognized engine_id) so load/save round-trips never strip newer fields.
+    std::string preserved_extra_json;
 
     // 1. Brush Size & Dynamics
     float size_px = 18.0f;
