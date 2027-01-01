@@ -198,7 +198,8 @@ struct BrushPreset {
     float texture_brightness = 0.0f;
     float texture_contrast = 0.0f;
     bool texture_emphasize_density = false;
-    int texture_mode = 1; // 0=Normal, 1=Multiply, 2=Subtract, 3=CompareDensity, 4=Height
+    int texture_mode = 1; // 0=Normal, 1=Multiply, 2=Subtract, 3=Compare, 4=Outline, 5=Overlay,
+                          // 6=ColorDodge, 7=ColorBurn, 8=HardMix, 9=Height
     bool texture_apply_per_plot = false;
     prisma::TextureMask texture{};
 

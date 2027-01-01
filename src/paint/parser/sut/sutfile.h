@@ -99,6 +99,10 @@ struct SutBrush {
     int textureContrast = 0;
     // TextureForPlot: the pattern is read from each dab's own centre instead of the canvas.
     bool textureForPlot = false;
+    // TextureReverseDensity: the pattern's density is inverted. TextureStressDensity: the
+    // density is emphasized about the pattern's own mean.
+    bool textureInvert = false;
+    bool textureEmphasize = false;
     // BrushAdjustFlowByInterval: the flow follows the dab interval (a wide interval lays
     // more paint per dab).
     bool adjustFlowByInterval = false;

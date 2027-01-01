@@ -2366,6 +2366,61 @@ int main() {
               "the pressure shapes the texture's depth");
     }
 
+    // ---- the texture's ten modes, each its own arithmetic ----
+    //
+    // A one-texel pattern of a known level, a known coverage and depth: the numbers are
+    // the Q15 arithmetic the original runs - the pattern scaled by the density (ten times
+    // over when it is emphasized or in Height), then the mode's own formula on the
+    // coverage and the pattern.
+    {
+        TextureMask one;
+        one.width = 1;
+        one.height = 1;
+        const auto value = [&](TextureBlendMode mode, float cov, int level, float depth,
+                               float strength = 1.0f) {
+            one.level.assign(1, uint8_t(level));
+            DabTexture t;
+            t.mask = &one;
+            t.scale = 1.0f;
+            t.depth = depth;
+            t.mode = mode;
+            t.strength = strength;
+            return t.modulate(cov, 0.5f, 0.5f);
+        };
+        check(std::abs(value(TextureBlendMode::Multiply, 1.0f, 128, 0.5f) - 0.7490f) < 0.002f,
+              "multiply takes the pattern's density off the coverage");
+        check(std::abs(value(TextureBlendMode::HardMix, 0.5f, 64, 1.0f) - 0.7490f) < 0.002f,
+              "hard mix is twice the coverage less the pattern");
+        check(std::abs(value(TextureBlendMode::ColorDodge, 0.5f, 191, 1.0f) - 0.6675f) < 0.002f,
+              "color dodge is the coverage over the pattern");
+        check(value(TextureBlendMode::Height, 1.0f, 128, 0.5f) > 0.999f,
+              "height runs the coverage through the density");
+        check(std::abs(value(TextureBlendMode::Height, 1.0f, 128, 0.5f, 0.5f) - 0.5f) < 0.002f,
+              "height clips to the dab's strength");
+        check(std::abs(value(TextureBlendMode::Normal, 0.5f, 128, 0.5f) - 0.6245f) < 0.002f,
+              "normal sways the coverage about its half");
+        check(std::abs(value(TextureBlendMode::Outline, 0.5f, 128, 0.5f) - 0.4990f) < 0.002f,
+              "outline rings the coverage with the pattern");
+        check(std::abs(value(TextureBlendMode::Overlay, 0.25f, 128, 0.5f) - 0.3745f) < 0.002f,
+              "overlay bends the coverage both ways");
+        check(value(TextureBlendMode::Subtract, 1.0f, 128, 0.5f) > 0.999f,
+              "subtract has nothing to take from without an emphasized density");
+        const auto withContrast = [&](float contrast, int level) {
+            one.level.assign(1, uint8_t(level));
+            DabTexture t;
+            t.mask = &one;
+            t.scale = 1.0f;
+            t.depth = 0.5f;
+            t.mode = TextureBlendMode::Multiply;
+            t.contrast = contrast;
+            t.buildRemap();
+            return t.modulate(1.0f, 0.5f, 0.5f);
+        };
+        check(std::abs(withContrast(1.0f, 191) - 0.5f) < 0.002f,
+              "contrast pushes a dark pattern past its knee");
+        check(withContrast(1.0f, 64) > 0.999f, "and a light one back to nothing");
+    }
+
     // The eraser removes alpha instead of adding color.
     {
         Document doc;

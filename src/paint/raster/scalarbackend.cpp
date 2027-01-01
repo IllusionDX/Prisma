@@ -33,10 +33,7 @@ inline uint8_t evalDabPixelStrict(const PreparedDab& d, int px, int py, const Da
         val = shape * d.scaleAlpha;
     }
 
-    if (texture.active()) {
-        val *= texture.mask->at(float(px) + 0.5f, float(py) + 0.5f,
-                                texture.scale, texture.angle, texture.depth);
-    }
+    if (texture.active()) val *= texture.scaleCoverage(float(px) + 0.5f, float(py) + 0.5f);
     return static_cast<uint8_t>(std::clamp(val, 0.0f, 255.0f));
 }
 

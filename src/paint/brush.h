@@ -56,6 +56,11 @@ struct Brush {
     bool textureEmphasizeDensity = false;
     TextureBlendMode textureMode = TextureBlendMode::Multiply;
     bool textureApplyPerPlot = false;
+    // The texture's levels were flipped for an inverted pattern (the density that the
+    // brightness leans against is the darkness of the texel), and the pattern's mean level,
+    // the pivot an emphasized density scales about.
+    bool textureInvert = false;
+    float textureAverage = 0.0f;
 
     // Brush size & tip geometry (CSP Classic options)
     bool atLeastOnePixel = false;
@@ -130,15 +135,26 @@ struct Brush {
     int postCorrectionStrength = 2;
 
     // The pattern as the engines hand it to the stamp loop; `depthScale` is what a dab's
-    // dynamics made of the depth.
-    DabTexture dabTexture(float depthScale = 1.0f) const {
+    // dynamics made of the depth and `strength` the dab's own flow.
+    DabTexture dabTexture(float depthScale = 1.0f, float strength = 1.0f) const {
         float depth = textureDepth * depthScale;
         if (depth < 0.0f) depth = 0.0f;
         if (depth > 1.0f) depth = 1.0f;
-        return DabTexture{depth > 0.0f && texture.valid() ? &texture : nullptr,
-                          textureScale, textureAngle, depth,
-                          textureBrightness, textureContrast, textureEmphasizeDensity,
-                          textureMode, textureApplyPerPlot};
+        DabTexture out{};
+        out.mask = depth > 0.0f && texture.valid() ? &texture : nullptr;
+        out.scale = textureScale;
+        out.angle = textureAngle;
+        out.depth = depth;
+        out.brightness = textureBrightness;
+        out.contrast = textureContrast;
+        out.emphasizeDensity = textureEmphasizeDensity;
+        out.mode = textureMode;
+        out.applyPerPlot = textureApplyPerPlot;
+        out.strength = strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
+        out.average = textureAverage;
+        out.inverted = textureInvert;
+        out.buildRemap();
+        return out;
     }
 };
 

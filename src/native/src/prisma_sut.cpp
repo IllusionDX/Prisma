@@ -115,15 +115,9 @@ float* copyCurve(const prisma::Curve& curve, int32_t& outCount) {
 }
 
 int32_t mapSutTextureMode(int sutMode) {
-    // CSP TextureCompositeMode: 0=Normal, 1=Multiply, 2=Subtract, 3=Compare density, 4=Overlay/Height
-    switch (sutMode) {
-    case 0: return 0; // Normal
-    case 1: return 1; // Multiply
-    case 2: return 2; // Subtract
-    case 3: return 3; // Compare density
-    case 4: return 4; // Height
-    default: return 1; // Multiply fallback
-    }
+    // The texture blend modes are numbered the same on both sides: Normal, Multiply,
+    // Subtract, Compare, Outline, Overlay, Color dodge, Color burn, Hard mix, Height.
+    return (sutMode >= 0 && sutMode <= 9) ? sutMode : 1;
 }
 
 } // namespace

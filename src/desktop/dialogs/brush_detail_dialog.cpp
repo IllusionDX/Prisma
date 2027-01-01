@@ -504,11 +504,16 @@ void build_brush_detail_dialog(Div& card, StudioAppState& st,
         }, pal));
         body.child(
             div().flex().flex_row().w_full().gap(3.0f).flex_wrap()
-                .child(chip("txm-0", "Normal",   bp.texture_mode == 0, [&](Window& w) { bp.texture_mode = 0; w.notify(); }))
-                .child(chip("txm-1", "Multiply", bp.texture_mode == 1, [&](Window& w) { bp.texture_mode = 1; w.notify(); }))
-                .child(chip("txm-2", "Subtract", bp.texture_mode == 2, [&](Window& w) { bp.texture_mode = 2; w.notify(); }))
-                .child(chip("txm-3", "Compare",  bp.texture_mode == 3, [&](Window& w) { bp.texture_mode = 3; w.notify(); }))
-                .child(chip("txm-4", "Height",   bp.texture_mode == 4, [&](Window& w) { bp.texture_mode = 4; w.notify(); }))
+                .child(chip("txm-0", "Normal",    bp.texture_mode == 0, [&](Window& w) { bp.texture_mode = 0; w.notify(); }))
+                .child(chip("txm-1", "Multiply",  bp.texture_mode == 1, [&](Window& w) { bp.texture_mode = 1; w.notify(); }))
+                .child(chip("txm-2", "Subtract",  bp.texture_mode == 2, [&](Window& w) { bp.texture_mode = 2; w.notify(); }))
+                .child(chip("txm-3", "Compare",   bp.texture_mode == 3, [&](Window& w) { bp.texture_mode = 3; w.notify(); }))
+                .child(chip("txm-4", "Outline",   bp.texture_mode == 4, [&](Window& w) { bp.texture_mode = 4; w.notify(); }))
+                .child(chip("txm-5", "Overlay",   bp.texture_mode == 5, [&](Window& w) { bp.texture_mode = 5; w.notify(); }))
+                .child(chip("txm-6", "Color dodge", bp.texture_mode == 6, [&](Window& w) { bp.texture_mode = 6; w.notify(); }))
+                .child(chip("txm-7", "Color burn", bp.texture_mode == 7, [&](Window& w) { bp.texture_mode = 7; w.notify(); }))
+                .child(chip("txm-8", "Hard mix",  bp.texture_mode == 8, [&](Window& w) { bp.texture_mode = 8; w.notify(); }))
+                .child(chip("txm-9", "Height",    bp.texture_mode == 9, [&](Window& w) { bp.texture_mode = 9; w.notify(); }))
         );
         body.child(
             div().flex().flex_row().w_full().gap(4.0f).flex_wrap()

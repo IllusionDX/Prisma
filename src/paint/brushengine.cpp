@@ -26,7 +26,7 @@ public:
 
     IntRect dab(const Dab &d) override {
         if (!mask_ || !brush_) return {};
-        const DabTexture texture = brush_->dabTexture(d.textureDepth);
+        const DabTexture texture = brush_->dabTexture(d.textureDepth, d.flow);
         if (tip_) {
             const bool simpleTip = d.aspect >= 0.999f && !d.flipH && !d.flipV && !texture.usesExtendedParams();
             if (raster_ && simpleTip)

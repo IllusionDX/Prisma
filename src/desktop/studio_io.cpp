@@ -949,8 +949,10 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.texture_scale = std::clamp(mapped.brush.textureScale, 0.1f, 8.0f);
     out.texture_angle = mapped.brush.textureAngle;
     out.texture_depth = std::clamp(mapped.brush.textureDepth, 0.0f, 1.0f);
-    out.texture_mode = std::clamp(sut.textureComposite, 0, 4);
+    out.texture_mode = std::clamp(sut.textureComposite, 0, 9);
     out.texture_apply_per_plot = sut.textureForPlot;
+    out.texture_invert = sut.textureInvert;
+    out.texture_emphasize_density = sut.textureEmphasize;
     out.texture_brightness = std::clamp(static_cast<float>(sut.textureBrightness) * 0.01f, -1.0f, 1.0f);
     out.texture_contrast = std::clamp(static_cast<float>(sut.textureContrast) * 0.01f, -1.0f, 1.0f);
 

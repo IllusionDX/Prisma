@@ -371,7 +371,8 @@ typedef struct PrismaBrushClassicExtras {
     float texture_brightness;        /* -1..+1 */
     float texture_contrast;          /* -1..+1 */
     int32_t texture_emphasize_density;
-    int32_t texture_mode;            /* 0=Normal, 1=Multiply, 2=Subtract, 3=Compare, 4=Height */
+    int32_t texture_mode;            /* 0=Normal, 1=Multiply, 2=Subtract, 3=Compare, 4=Outline,
+                                        5=Overlay, 6=ColorDodge, 7=ColorBurn, 8=HardMix, 9=Height */
     int32_t texture_apply_per_plot;
 
     /* Block 2: Ink Color Mixing */

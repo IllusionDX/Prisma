@@ -1052,13 +1052,15 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     if (bp.texture_invert && bp.texture_id.rfind("custom:", 0) == 0 && b.texture.valid()) {
         for (uint8_t& lv : b.texture.level) lv = static_cast<uint8_t>(255u - lv);
     }
+    b.textureInvert = bp.texture_invert;
+    b.textureAverage = b.texture.mean();
     b.textureScale = std::clamp(bp.texture_scale, 0.1f, 8.0f);
     b.textureAngle = bp.texture_angle;
     b.textureDepth = b.texture.valid() ? std::clamp(bp.texture_depth, 0.0f, 1.0f) : 0.0f;
     b.textureBrightness = std::clamp(bp.texture_brightness, -1.0f, 1.0f);
     b.textureContrast = std::clamp(bp.texture_contrast, -1.0f, 1.0f);
     b.textureEmphasizeDensity = bp.texture_emphasize_density;
-    b.textureMode = static_cast<prisma::TextureBlendMode>(std::clamp(bp.texture_mode, 0, 4));
+    b.textureMode = static_cast<prisma::TextureBlendMode>(std::clamp(bp.texture_mode, 0, 9));
     b.textureApplyPerPlot = bp.texture_apply_per_plot;
 
     b.dualBrushEnabled = bp.dual_brush_enabled;
@@ -1556,7 +1558,7 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.texture_brightness = std::clamp(pj.value("textureBrightness", bp.texture_brightness), -1.0f, 1.0f);
                 bp.texture_contrast = std::clamp(pj.value("textureContrast", bp.texture_contrast), -1.0f, 1.0f);
                 bp.texture_emphasize_density = pj.value("textureEmphasizeDensity", bp.texture_emphasize_density);
-                bp.texture_mode = std::clamp(pj.value("textureMode", bp.texture_mode), 0, 4);
+                bp.texture_mode = std::clamp(pj.value("textureMode", bp.texture_mode), 0, 9);
                 bp.texture_apply_per_plot = pj.value("textureApplyPerPlot", bp.texture_apply_per_plot);
 
                 bp.dual_brush_enabled = pj.value("dualBrushEnabled", bp.dual_brush_enabled);

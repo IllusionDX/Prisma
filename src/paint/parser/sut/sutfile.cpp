@@ -396,6 +396,8 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.adjustFlowByInterval = variant.number("BrushAdjustFlowByInterval", 0.0) != 0.0;
     out.flickerReduction = std::clamp(int(variant.number("FlickerReduction", 0.0)), 0, 15);
     out.textureForPlot = variant.number("TextureForPlot", 0.0) != 0.0;
+    out.textureInvert = variant.number("TextureReverseDensity", 0.0) != 0.0;
+    out.textureEmphasize = variant.number("TextureStressDensity", 0.0) != 0.0;
     out.compositeMode = int(variant.number("CompositeMode", 0.0));
     out.compositeKnown = sutCompositeFromValue(out.compositeMode, out.composite);
     if (!out.compositeKnown) out.composite = SutComposite::Normal;

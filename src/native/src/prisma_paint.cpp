@@ -99,7 +99,7 @@ PrismaResult prisma_doc_set_brush_classic_extras(PrismaDocument* doc,
     b.textureBrightness = std::clamp(e->texture_brightness, -1.0f, 1.0f);
     b.textureContrast = std::clamp(e->texture_contrast, -1.0f, 1.0f);
     b.textureEmphasizeDensity = e->texture_emphasize_density != 0;
-    b.textureMode = static_cast<prisma::TextureBlendMode>(std::clamp(e->texture_mode, 0, 4));
+    b.textureMode = static_cast<prisma::TextureBlendMode>(std::clamp(e->texture_mode, 0, 9));
     b.textureApplyPerPlot = e->texture_apply_per_plot != 0;
 
     b.colorMixing = e->color_mixing != 0;
