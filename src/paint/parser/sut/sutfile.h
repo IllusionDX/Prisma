@@ -108,6 +108,12 @@ struct SutBrush {
     bool adjustFlowByInterval = false;
     // FlickerReduction: the stabilizer level, 0..15 - the same range this program uses.
     int flickerReduction = 0;
+    // Stickness: an extra stabilizer term, added to the level as
+    // stickness * FlickerReduction / 1000 for the tools that read it.
+    int stickness = 0;
+    // BrushBlendPatternByDarken: the brush tips layer by darken - a pixel keeps the
+    // strongest coverage a tip gave it instead of the tips building up.
+    bool blendPatternByDarken = false;
 };
 
 // Reads one. False, with a reason in `error`, when the file is not a brush this reader

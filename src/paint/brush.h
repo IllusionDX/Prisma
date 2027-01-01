@@ -30,6 +30,10 @@ struct Brush {
     float spacing = 0.15f;     // stamp interval as a fraction of the radius
     int antialias = 2;         // rim smoothing, indexed into kAntialiasBands
     StrokeAccumulation accumulation = StrokeAccumulation::BuildUp;
+    // Blend the brush tips by darken: a pixel keeps the strongest coverage any tip gave
+    // it instead of the tips building up over each other (the stroke then accumulates in
+    // its mask and is committed once, its coverage the maximum of the dabs).
+    bool blendTipsByDarken = false;
     // How the paint meets what is under it: the brush's own blend mode, which is what a
     // .sut carries and what decides whether a Multiply dab multiplies.
     BlendMode blend = BlendMode::Normal;

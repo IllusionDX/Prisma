@@ -137,14 +137,15 @@ bool buildSut(const std::string &path)
                         "BrushRotationRandomScale REAL, BrushThickness REAL, "
                         "BrushVerticalThicknes INTEGER, BrushAdjustFlowByInterval INTEGER, "
                         "FlickerReduction INTEGER, TextureForPlot INTEGER, "
-                        "TextureDensityEffector BLOB)");
+                        "TextureDensityEffector BLOB, BrushBlendPatternByDarken INTEGER, "
+                        "Stickness INTEGER)");
     ok = ok && exec(db, "CREATE TABLE MaterialFile (_PW_ID INTEGER, FileData BLOB)");
 
     sqlite3_stmt *insert = nullptr;
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (1, 42, 36.0, 75.0, 80.0, 20.0, "
                                   "3, 2, 1, 20.0, 30.0, 0, 0.0, 0.0, ?, ?, 65, 2, 0, "
-                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 4, 1, ?)",
+                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 4, 1, ?, 1, 2)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         const std::string size = effector(0x10, {20}, {{{0.0, 0.0}, {0.5, 0.5}, {1.0, 1.0}}});
@@ -167,7 +168,7 @@ bool buildSut(const std::string &path)
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (2, 43, 999.0, 10.0, 10.0, "
                                   "50.0, 0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, NULL, NULL, 100, 0, 0, "
-                                  "0, 0, 0, 0, 0, 0.0, 100.0, 0, 0, 0, 0, NULL)",
+                                  "0, 0, 0, 0, 0, 0.0, 100.0, 0, 0, 0, 0, NULL, 0, 0)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         ok = ok && sqlite3_step(insert) == SQLITE_DONE;
@@ -295,6 +296,8 @@ int main(int argc, char **argv)
               "the interval flow, the stabilizer and the per-dab texture come across");
         check(brush.dynamics.find(DynParam::TextureDepth, Sensor::Pressure) != nullptr,
               "the texture's depth is shaped by the pressure");
+        check(brush.blendPatternByDarken && brush.stickness == 2,
+              "the darken layering of the tips and the stabilizer's stickness come across");
         const SutMapped wet = sutMapBrush(brush);
         check(wet.brush.colorMixing && wet.brush.colorMixingMode == 2
                   && wet.brush.perceptualMixing,
@@ -302,6 +305,7 @@ int main(int argc, char **argv)
         check(std::abs(wet.brush.thickness - 0.58f) < 0.01f && wet.brush.textureApplyPerPlot
                   && wet.brush.adjustDensityByGap,
               "the mapped brush carries the thickness, the per-dab texture and the interval flow");
+        check(wet.brush.blendTipsByDarken, "and the darken layering of the tips");
     }
 
     const std::string notABrush = (std::filesystem::temp_directory_path() / "prisma_sut_test.txt").string();

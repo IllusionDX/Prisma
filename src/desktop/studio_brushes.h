@@ -169,6 +169,8 @@ struct BrushPreset {
     // The span of the random per-dab turn, in turns of a circle, centred on zero: the tip
     // spins within plus or minus half of it from dab to dab.
     float rotation_random = 0.0f;
+    // The brush tips layer by darken (the strongest coverage wins) instead of building up.
+    bool blend_pattern_by_darken = false;
     int flip_horizontal = 0;     // 0=Off, 1=Random, 2=Alternate
     int flip_vertical = 0;
     prisma::TipMask tip{};

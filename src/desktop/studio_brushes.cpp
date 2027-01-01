@@ -854,6 +854,7 @@ uint64_t BrushPreset::preview_hash() const noexcept {
     fnv1a_val(h, angle_tilt);
     fnv1a_val(h, angle_jitter);
     fnv1a_val(h, rotation_random);
+    fnv1a_val(h, blend_pattern_by_darken);
     fnv1a_val(h, flip_horizontal);
     fnv1a_val(h, flip_vertical);
 
@@ -1015,6 +1016,7 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     b.thicknessDirection = std::clamp(bp.thickness_direction, 0, 1);
     b.angle = bp.angle;
     b.rotationRandom = std::clamp(bp.rotation_random, 0.0f, 1.0f);
+    b.blendTipsByDarken = bp.blend_pattern_by_darken;
     b.flipHorizontal = std::clamp(bp.flip_horizontal, 0, 2);
     b.flipVertical = std::clamp(bp.flip_vertical, 0, 2);
     b.adjustDensityByGap = bp.adjust_density_by_gap;
@@ -1338,6 +1340,7 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
                 {"angleTilt", p.angle_tilt},
                 {"angleJitter", p.angle_jitter},
                 {"rotationRandom", p.rotation_random},
+                {"blendPatternByDarken", p.blend_pattern_by_darken},
                 {"flipHorizontal", p.flip_horizontal},
                 {"flipVertical", p.flip_vertical},
                 {"sprayingEnabled", p.spraying_enabled},
@@ -1533,6 +1536,7 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.angle_tilt = pj.value("angleTilt", bp.angle_tilt);
                 bp.angle_jitter = std::clamp(pj.value("angleJitter", bp.angle_jitter), 0.0f, 1.0f);
                 bp.rotation_random = std::clamp(pj.value("rotationRandom", bp.rotation_random), 0.0f, 1.0f);
+                bp.blend_pattern_by_darken = pj.value("blendPatternByDarken", bp.blend_pattern_by_darken);
                 bp.flip_horizontal = std::clamp(pj.value("flipHorizontal", bp.flip_horizontal), 0, 2);
                 bp.flip_vertical = std::clamp(pj.value("flipVertical", bp.flip_vertical), 0, 2);
 

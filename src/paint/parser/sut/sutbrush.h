@@ -71,6 +71,8 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.thicknessDirection = in.thicknessVertical ? 1 : 0;
     // A wide interval lays more paint per dab when the file asks for it.
     b.adjustDensityByGap = in.adjustFlowByInterval;
+    // Tips layered by darken keep the strongest coverage instead of building up.
+    b.blendTipsByDarken = in.blendPatternByDarken;
     return out;
 }
 

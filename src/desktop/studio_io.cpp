@@ -930,6 +930,7 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.thickness_direction = std::clamp(mapped.brush.thicknessDirection, 0, 1);
     out.adjust_density_by_gap = mapped.brush.adjustDensityByGap;
     out.stabilizer = std::clamp(sut.flickerReduction, 0, 15);
+    out.blend_pattern_by_darken = mapped.brush.blendTipsByDarken;
     out.antialias = std::clamp(mapped.brush.antialias, 0, 3);
     out.blend_mode = mapped.brush.blend;
     // The watercolor model travels whole: the mode, the paint load, the density of the

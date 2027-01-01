@@ -395,6 +395,8 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     // per canvas.
     out.adjustFlowByInterval = variant.number("BrushAdjustFlowByInterval", 0.0) != 0.0;
     out.flickerReduction = std::clamp(int(variant.number("FlickerReduction", 0.0)), 0, 15);
+    out.stickness = int(variant.number("Stickness", 0.0));
+    out.blendPatternByDarken = variant.number("BrushBlendPatternByDarken", 0.0) != 0.0;
     out.textureForPlot = variant.number("TextureForPlot", 0.0) != 0.0;
     out.textureInvert = variant.number("TextureReverseDensity", 0.0) != 0.0;
     out.textureEmphasize = variant.number("TextureStressDensity", 0.0) != 0.0;

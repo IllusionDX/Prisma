@@ -186,6 +186,9 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
                    ? false
                    : ((brush.accumulation == StrokeAccumulation::BuildUp && !opaqueNormalInk) ||
                       needsLivePerDab);
+    // Tips blended by darken keep the strongest coverage a pixel got: the stroke gathers
+    // in its mask, where the stamps already keep the maximum, and commits once.
+    if (brush.blendTipsByDarken && !needsLivePerDab) buildUp_ = false;
     // A wet stroke carries its colour pixel by pixel in the mix plane; a stroke without
     // mixing keeps one colour.
     mixPlaneActive_ = buildUp_ && brush.colorMixing && !erase_;
