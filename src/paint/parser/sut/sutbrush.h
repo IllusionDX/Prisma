@@ -136,6 +136,7 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.dualAngle = in.dualAngle;
     b.dualSpacing = std::clamp(in.dualSpacing, 0.01f, 2.0f);
     b.dualFlow = std::clamp(in.dualFlow, 0.0f, 1.0f);
+    b.adjustVelocity = in.adjustVelocity;
     return out;
 }
 

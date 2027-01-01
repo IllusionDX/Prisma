@@ -71,7 +71,7 @@ public:
 private:
     enum class Step { Nothing, Wrote, Done };
 
-    static constexpr int kHistory = 32;          // the window never reaches this far
+    static constexpr int kHistory = 128;         // accommodates high stabilizer values
     static constexpr float kStaleMs = 1000.0f;   // a sample older than this is not averaged
     static constexpr float kEps = 1e-6f;
 
@@ -112,7 +112,7 @@ private:
 };
 
 inline void PenFilter::begin(const Config& config, float x, float y, float pressure, float time) {
-    stabilizer_ = std::clamp(config.stabilizer, 0, 15);
+    stabilizer_ = std::clamp(config.stabilizer, 0, 100);
     taper_ = std::clamp(config.taper, 0, 8);
     // Zero would be no correction at all, and a stylus never reads that cleanly:
     // the window never runs below two samples, so the bottom of the slider

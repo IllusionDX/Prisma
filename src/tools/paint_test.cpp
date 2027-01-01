@@ -6049,6 +6049,39 @@ int main() {
               "spray bias -1.0 places particles on the burst rim with empty interior");
     }
 
+    // ---- Block 5: timed sliding-window vs untimed velocity measurement ----
+    {
+        auto strokeSizeAt = [](bool adjustVel, float dtMs) {
+            Document d;
+            d.reset(200, 80);
+            Painter p;
+            p.brush.size = 40.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.antialias = 0;
+            p.brush.spacing = 0.1f;
+            p.brush.adjustVelocity = adjustVel;
+            Curve sizeBySpeed;
+            sizeBySpeed.setPoints({{0.0f, 1.0f}, {1.0f, 0.25f}});
+            p.dynamics.add(DynParam::Size, Sensor::Speed, sizeBySpeed);
+            p.begin(d, 20.0f, 40.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.move(60.0f, 40.0f, 1.0f, dtMs);
+            p.move(100.0f, 40.0f, 1.0f, dtMs * 2.0f);
+            p.end();
+            d.recomposite();
+            int h = 0;
+            for (int y = 0; y < 80; ++y)
+                if (((d.compositePixel8(100, y) >> 24) & 0xFFu) > 25u) ++h;
+            return h;
+        };
+        const int timedSlow = strokeSizeAt(true, 100.0f);
+        const int timedFast = strokeSizeAt(true, 2.0f);
+        const int untimedSlow = strokeSizeAt(false, 100.0f);
+        std::printf("     vel: timedSlow=%d timedFast=%d untimedSlow=%d\n",
+                    timedSlow, timedFast, untimedSlow);
+        check(timedSlow > timedFast + 10 && untimedSlow < timedSlow - 10,
+              "timed velocity responds to time delta while untimed velocity uses raw distance");
+    }
+
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "PASS" : "FAILED", g_failures,
                 g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;

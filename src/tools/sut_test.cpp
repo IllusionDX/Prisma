@@ -147,15 +147,15 @@ bool buildSut(const std::string &path)
                         "BrushWaterEdgeAlphaPower REAL, BrushWaterEdgeValuePower REAL, "
                         "UseDualBrush INTEGER, DualBrushCompositeMode INTEGER, "
                         "SyncDualBrushSize INTEGER, DualSize REAL, DualFlow REAL, "
-                        "DualHardness REAL, DualInterval REAL)");
+                        "DualHardness REAL, DualInterval REAL, BrushAdjustVelocity INTEGER)");
     ok = ok && exec(db, "CREATE TABLE MaterialFile (_PW_ID INTEGER, FileData BLOB)");
 
     sqlite3_stmt *insert = nullptr;
     ok = ok && sqlite3_prepare_v2(db,
                                   "INSERT INTO Variant VALUES (1, 42, 36.0, 75.0, 80.0, 20.0, "
                                   "3, 2, 1, 20.0, 30.0, 0, 0.0, 0.0, ?, ?, 65, 2, 0, "
-                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 4, 1, ?, 1, 2, 1, 3, 2, 1, "
-                                  "1, 14.0, 7, -50.0, 193, 60.0, 1, 5.0, 35.0, 25.0, 1, 2, 1, 22.0, 80.0, 60.0, 15.0)",
+                                  "1, 2, 1, 3, 195, 45.0, 58.0, 0, 1, 20, 1, ?, 1, 2, 1, 3, 2, 1, "
+                                  "1, 14.0, 7, -50.0, 193, 60.0, 1, 5.0, 35.0, 25.0, 1, 2, 1, 22.0, 80.0, 60.0, 15.0, 0)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         const std::string size = effector(0x10, {20}, {{{0.0, 0.0}, {0.5, 0.5}, {1.0, 1.0}}});
@@ -178,7 +178,7 @@ bool buildSut(const std::string &path)
                                   "INSERT INTO Variant VALUES (2, 43, 999.0, 10.0, 10.0, "
                                   "50.0, 0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, NULL, NULL, 100, 0, 0, "
                                   "0, 0, 0, 0, 0, 0.0, 100.0, 0, 0, 0, 0, NULL, 0, 0, 0, 0, 0, 0, "
-                                  "0, 2.0, 5, 0.0, 0, 0.0, 0, 3.0, 20.0, 0.0, 0, 1, 0, 30.0, 100.0, 100.0, 10.0)",
+                                  "0, 2.0, 5, 0.0, 0, 0.0, 0, 3.0, 20.0, 0.0, 0, 1, 0, 30.0, 100.0, 100.0, 10.0, 1)",
                                   -1, &insert, nullptr) == SQLITE_OK;
     if (insert != nullptr) {
         ok = ok && sqlite3_step(insert) == SQLITE_DONE;
@@ -335,8 +335,15 @@ int main(int argc, char **argv)
               "the rotation flags and the random span come across");
         check(std::abs(brush.thickness - 0.58f) < 0.01f && !brush.thicknessVertical,
               "the thickness comes as a fraction, and which way it squeezes");
-        check(brush.adjustFlowByInterval && brush.flickerReduction == 4 && brush.textureForPlot,
-              "the interval flow, the stabilizer and the per-dab texture come across");
+        check(brush.adjustFlowByInterval && brush.flickerReduction == 20 && brush.textureForPlot,
+              "the interval flow, the stabilizer (>15 preserved) and the per-dab texture come across");
+        check(!brush.adjustVelocity, "BrushAdjustVelocity comes across");
+        check(std::abs(sutUnitToPixels(2.54f, 1, 96.0f) - 96.0f) < 0.01f &&
+                  std::abs(sutUnitToPixels(25.4f, 2, 300.0f) - 300.0f) < 0.01f &&
+                  std::abs(sutUnitToPixels(1.0f, 3, 150.0f) - 150.0f) < 0.01f &&
+                  std::abs(sutUnitToPixels(6.0f, 4, 96.0f) - 96.0f) < 0.01f &&
+                  std::abs(sutUnitToPixels(72.0f, 5, 144.0f) - 144.0f) < 0.01f,
+              "unit conversion handles cm, mm, in, pc, and pt");
         check(brush.dynamics.find(DynParam::TextureDepth, Sensor::Pressure) != nullptr,
               "the texture's depth is shaped by the pressure");
         check(brush.blendPatternByDarken && brush.stickness == 2,
@@ -369,8 +376,9 @@ int main(int argc, char **argv)
               "dual brush columns come across with own size and flow");
         check(wet.brush.sprayingEnabled && wet.brush.watercolorEdge &&
                   wet.brush.dualBrushEnabled && std::abs(wet.brush.dualFlow - 0.8f) < 0.01f &&
-                  std::abs(wet.brush.sprayDeviation - 0.25f) < 0.01f,
-              "mapped brush carries spray, watercolor edge, and dual brush settings");
+                  std::abs(wet.brush.sprayDeviation - 0.25f) < 0.01f &&
+                  !wet.brush.adjustVelocity,
+              "mapped brush carries spray, watercolor edge, dual brush, and adjustVelocity");
     }
 
     const std::string notABrush = (std::filesystem::temp_directory_path() / "prisma_sut_test.txt").string();

@@ -149,6 +149,7 @@ struct Brush {
     bool sharpAngles = false;
     bool postCorrection = false;
     int postCorrectionStrength = 2;
+    bool adjustVelocity = true;    // true = timed sliding-window speed; false = untimed distance
 
     // The pattern as the engines hand it to the stamp loop; `depthScale` is what a dab's
     // dynamics made of the depth and `strength` the dab's own flow.

@@ -225,9 +225,14 @@ private:
     // joins the line the hand sees rather than the brush's own response, which
     // is a different formula whenever a dynamic shapes the size.
     float lastRadius_ = 0.0f;
-    // The hand's speed at the last sample, 0..1, for a speed dynamic. It is the
-    // distance between filtered samples over their time.
+    // The hand's speed at the last sample, 0..1, for a speed dynamic.
     float speed_ = 0.0f;
+    static constexpr int kVelWindowMax = 64;
+    std::array<float, kVelWindowMax> velTimes_{};
+    int velCount_ = 0;
+    int velHead_ = 0;
+    float velPrevX_ = 0.0f;
+    float velPrevY_ = 0.0f;
     // What the stroke knows of itself, for a preset that shapes a dab with it: how
     // far the pen has come, which way it is going, how long it has been down, and a
     // fresh random for a jitter.

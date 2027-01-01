@@ -686,12 +686,12 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out = SutBrush();
     out.name = scalarText(db, "Node", "NodeName");
     out.toolOp = std::clamp(int(scalarNumber(db, "Node", "NodeInputOp", 10.0)), 0, 99);
-    out.size = float(std::max(0.5, variant.number("BrushSize", 24.0)));
+    out.sizeUnit = std::clamp(int(variant.number("BrushSizeUnit", 0.0)), 0, 99);
+    out.size = float(std::max(0.5, double(sutUnitToPixels(float(variant.number("BrushSize", 24.0)), out.sizeUnit))));
     out.hardness = float(std::clamp(variant.number("BrushHardness", 100.0) / 100.0, 0.0, 1.0));
     out.opacity = float(std::clamp(variant.number("Opacity", 100.0) / 100.0, 0.0, 1.0));
     out.flow = float(std::clamp(variant.number("BrushFlow", 100.0) / 100.0, 0.0, 1.0));
     out.intervalType = std::clamp(int(variant.number("BrushAutoIntervalType", 0.0)), 0, 99);
-    out.sizeUnit = std::clamp(int(variant.number("BrushSizeUnit", 0.0)), 0, 99);
     out.spacing =
         float(std::clamp(variant.number("BrushInterval", 10.0) / 100.0, 0.01, 1.0));
     out.antialias = std::clamp(int(variant.number("AntiAlias", 2.0)), 0, 3);
@@ -708,8 +708,11 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     // The interval-driven flow, the stabilizer, and the texture read per dab rather than
     // per canvas.
     out.adjustFlowByInterval = variant.number("BrushAdjustFlowByInterval", 0.0) != 0.0;
-    out.flickerReduction = std::clamp(int(variant.number("FlickerReduction", 0.0)), 0, 15);
+    out.flickerReduction = std::clamp(int(variant.number("FlickerReduction", 0.0)), 0, 100);
+    out.flickerReductionBySpeed = variant.number("FlickerReductionBySpeed", 0.0) != 0.0;
+    out.flickerReductionBySpeedType = int(variant.number("FlickerReductionBySpeedType", 0.0));
     out.stickness = int(variant.number("Stickness", 0.0));
+    out.adjustVelocity = variant.number("BrushAdjustVelocity", 1.0) != 0.0;
     out.blendPatternByDarken = variant.number("BrushBlendPatternByDarken", 0.0) != 0.0;
     out.changePatternColor = variant.number("BrushChangePatternColor", 0.0) != 0.0;
     out.hueChange = float(std::clamp(std::fabs(variant.number("BrushHueChange", 0.0)) / 180.0, 0.0, 1.0));
@@ -728,8 +731,9 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
         float(std::clamp(std::fabs(variant.number("BrushStrokeValueChange", 0.0)) / 100.0, 0.0, 1.0));
     out.strokeSubColorMix =
         float(std::clamp(std::fabs(variant.number("BrushStrokeSubColor", 0.0)) / 100.0, 0.0, 1.0));
+    const int spraySizeUnit = std::clamp(int(variant.number("BrushSpraySizeUnit", 0.0)), 0, 99);
     out.useSpray = variant.number("BrushUseSpray", 0.0) != 0.0;
-    out.spraySize = float(std::max(0.5, variant.number("BrushSpraySize", 8.0)));
+    out.spraySize = float(std::max(0.5, double(sutUnitToPixels(float(variant.number("BrushSpraySize", 8.0)), spraySizeUnit))));
     out.spraySizeSync = variant.number("BrushSpraySizeSyncBrushSize", 0.0) != 0.0;
     out.sprayDensity = std::max(1, int(std::lround(variant.number("BrushSprayDensity", 5.0))));
     out.sprayBias = float(std::clamp(variant.number("BrushSprayBias", 0.0) / 100.0, -1.0, 1.0));
@@ -738,13 +742,17 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.sprayRotationEffector = int(variant.number("BrushRotationEffectorInSpray", 0.0));
     out.sprayRotationRandom =
         float(std::clamp(variant.number("BrushRotationRandomInSpray", 0.0) / 100.0, 0.0, 1.0));
+    const int waterEdgeRadiusUnit =
+        std::clamp(int(variant.number("BrushWaterEdgeRadiusUnit", 0.0)), 0, 99);
+    const int waterEdgeBlurUnit =
+        std::clamp(int(variant.number("BrushWaterEdgeBlurUnit", 0.0)), 0, 99);
     out.useWaterEdge = variant.number("BrushUseWaterEdge", 0.0) != 0.0;
-    out.waterEdgeRadius = float(std::max(0.5, variant.number("BrushWaterEdgeRadius", 3.0)));
+    out.waterEdgeRadius = float(std::max(0.5, double(sutUnitToPixels(float(variant.number("BrushWaterEdgeRadius", 3.0)), waterEdgeRadiusUnit))));
     out.waterEdgeAlphaPower =
         float(std::clamp(variant.number("BrushWaterEdgeAlphaPower", 20.0) / 100.0, 0.01, 1.0));
     out.waterEdgeValuePower =
         float(std::clamp(variant.number("BrushWaterEdgeValuePower", 0.0) / 100.0, 0.0, 1.0));
-    out.waterEdgeBlur = float(std::max(0.0, variant.number("BrushWaterEdgeBlur", 0.0)));
+    out.waterEdgeBlur = float(std::max(0.0, double(sutUnitToPixels(float(variant.number("BrushWaterEdgeBlur", 0.0)), waterEdgeBlurUnit))));
     out.useDualBrush = variant.number("UseDualBrush", 0.0) != 0.0;
     out.dualCompositeMode = int(variant.number("DualBrushCompositeMode", 1.0));
     out.dualSyncSize = variant.number("SyncDualBrushSize", 0.0) != 0.0;
@@ -763,9 +771,11 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     if (!out.compositeKnown) out.composite = SutComposite::Normal;
     out.useIn = variant.number("BrushUseIn", 0.0) != 0.0;
     out.useOut = variant.number("BrushUseOut", 0.0) != 0.0;
-    out.inLength = float(variant.number("BrushInLength", 0.0));
+    const int inLengthUnit = std::clamp(int(variant.number("BrushInLengthUnit", 0.0)), 0, 99);
+    const int outLengthUnit = std::clamp(int(variant.number("BrushOutLengthUnit", 0.0)), 0, 99);
+    out.inLength = sutUnitToPixels(float(variant.number("BrushInLength", 0.0)), inLengthUnit);
     out.inRatio = float(variant.number("BrushInRatio", 0.0));
-    out.outLength = float(variant.number("BrushOutLength", 0.0));
+    out.outLength = sutUnitToPixels(float(variant.number("BrushOutLength", 0.0)), outLengthUnit);
     out.outRatio = float(variant.number("BrushOutRatio", 0.0));
     out.inOutType = std::clamp(int(variant.number("BrushInOutType", 0.0)), 0, 2);
     out.inOutBySpeed = variant.number("BrushInOutBySpeed", 0.0) != 0.0;
@@ -804,8 +814,8 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.mixAlpha = float(std::clamp(variant.number("BrushMixAlpha", 50.0) / 100.0, 0.0, 1.0));
     out.colorStretch =
         float(std::clamp(variant.number("BrushMixColorExtension", 0.0) / 100.0, 0.0, 1.0));
-    out.blur = float(std::max(0.0, variant.number("BrushBlur", 0.0)));
-    out.blurUnit = std::clamp(int(variant.number("BrushBlurUnit", 0.0)), 0, 2);
+    out.blurUnit = std::clamp(int(variant.number("BrushBlurUnit", 0.0)), 0, 99);
+    out.blur = float(std::max(0.0, double(sutUnitToPixels(float(variant.number("BrushBlur", 0.0)), out.blurUnit))));
     out.blurLinkSize = variant.number("BrushBlurLinkSize", 0.0) != 0.0;
 
     addEffector(variant.blob("BrushSizeEffector"), DynParam::Size, out.dynamics);

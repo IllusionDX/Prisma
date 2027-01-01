@@ -10,9 +10,10 @@ namespace prisma {
 
 namespace {
 
-// The image pixels per millisecond that a speed of one means: past it the hand
-// is read as fast as it gets, so a speed curve flattens out.
-constexpr float kSpeedReference = 3.0f;
+// Base speed divisors for normalized 0..1 stroke velocity: timed sliding window
+// (px/ms) and untimed per-sample distance (px).
+constexpr float kSpeedTimedBase = 8.0f;
+constexpr float kSpeedUntimedBase = 20.0f;
 
 // A full turn, for reading a stroke's direction as a fraction of one.
 constexpr float kTwoPi = 6.28318530717958647692f;
@@ -118,6 +119,11 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
     // A speed is a distance between samples over their time; the first sample has
     // nothing before it to measure against.
     speed_ = 0.0f;
+    velCount_ = 1;
+    velHead_ = 0;
+    velTimes_[0] = time;
+    velPrevX_ = x;
+    velPrevY_ = y;
     distance_ = 0.0f;
     direction_ = 0.0f;
     random_ = 0.5f;
@@ -423,7 +429,35 @@ void Painter::feed(const PenFilter::Sample &s) {
     static int traceBudget = 4000;
     strokeTrace(traceBudget, "feed x=%.2f y=%.2f p=%.4f t=%.2f dt=%.3f step=%.2f", s.x, s.y,
                 s.pressure, s.time, dt, step);
-    speed_ = dt > 0.0f ? std::clamp(step / dt / kSpeedReference, 0.0f, 1.0f) : 0.0f;
+    // Velocity measurement: timed sliding window of max(2, stabilizer/2) timestamps
+    // when adjustVelocity is enabled, or untimed per-sample distance otherwise.
+    if (brush.adjustVelocity) {
+        const float vDist = float(std::hypot(s.x - velPrevX_, s.y - velPrevY_));
+        const int maxWin = std::clamp(stabilizer / 2, 2, kVelWindowMax);
+        const float oldestTime = velCount_ > 0 ? velTimes_[velHead_] : s.time;
+        const float newestTime =
+            velCount_ > 0 ? velTimes_[(velHead_ + velCount_ - 1) % kVelWindowMax] : s.time;
+        if (s.time > oldestTime && s.time > newestTime) {
+            if (velCount_ < maxWin) {
+                velTimes_[(velHead_ + velCount_) % kVelWindowMax] = s.time;
+                ++velCount_;
+            } else {
+                velHead_ = (velHead_ + 1) % kVelWindowMax;
+                velTimes_[(velHead_ + velCount_ - 1) % kVelWindowMax] = s.time;
+            }
+            const float elapsed = s.time - oldestTime;
+            speed_ = elapsed > 0.0f
+                         ? std::clamp((vDist * float(velCount_)) / (kSpeedTimedBase * elapsed),
+                                      0.0f, 1.0f)
+                         : 0.0f;
+        } else if (s.time < newestTime) {
+            speed_ = 0.0f;
+        }
+    } else {
+        speed_ = std::clamp(step / kSpeedUntimedBase, 0.0f, 1.0f);
+    }
+    velPrevX_ = lastX_;
+    velPrevY_ = lastY_;
     // The stroke remembers how far it has come and which way it is going, for a
     // curve that wants distance or direction.
     distance_ += step;

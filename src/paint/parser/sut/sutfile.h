@@ -45,8 +45,7 @@ struct SutBrush {
     // is BrushInterval (measured: the type does not predict the interval), so this is
     // carried for diagnostics only.
     int intervalType = 0;
-    // BrushSizeUnit: 0 is pixels. Anything else is a unit this reader cannot convert, and
-    // sut_audit reports it rather than importing a size at the wrong scale.
+    // Physical-to-pixel unit conversion: 0=px, 1=cm, 2=mm, 3=in, 4=pc, 5=pt.
     int sizeUnit = 0;
     float spacing = 0.15f;    // BrushInterval, percent of the size over 100
     int antialias = 2;        // AntiAlias, 0..3: the same four levels this program has
@@ -132,11 +131,16 @@ struct SutBrush {
     // BrushAdjustFlowByInterval: the flow follows the dab interval (a wide interval lays
     // more paint per dab).
     bool adjustFlowByInterval = false;
-    // FlickerReduction: the stabilizer level, 0..15 - the same range this program uses.
+    // FlickerReduction: stabilizer strength (values above 15 are preserved).
     int flickerReduction = 0;
+    bool flickerReductionBySpeed = false;
+    int flickerReductionBySpeedType = 0;
     // Stickness: an extra stabilizer term, added to the level as
     // stickness * FlickerReduction / 1000 for the tools that read it.
     int stickness = 0;
+    // BrushAdjustVelocity: true uses a timed sliding-window speed estimate; false uses
+    // raw per-sample distance.
+    bool adjustVelocity = true;
     // BrushBlendPatternByDarken: the brush tips layer by darken - a pixel keeps the
     // strongest coverage a tip gave it instead of the tips building up.
     bool blendPatternByDarken = false;
@@ -177,6 +181,15 @@ struct SutBrush {
     float dualSpacing = 0.1f;
     float dualFlow = 1.0f;
 };
+
+// Converts a physical length value into pixels using the unit code:
+// 0=px, 1=cm, 2=mm, 3=in, 4=pc, 5=pt.
+inline float sutUnitToPixels(float value, int unit, float dpi = 96.0f)
+{
+    static constexpr double kUnitDivisor[6] = {1.0, 2.54, 25.4, 1.0, 6.0, 72.0};
+    if (unit <= 0 || unit >= 6) return value;
+    return float((double(value) * double(dpi)) / kUnitDivisor[unit]);
+}
 
 // Reads one. False, with a reason in `error`, when the file is not a brush this reader
 // knows: not a database, no variant to read, or no parameter table at all.
