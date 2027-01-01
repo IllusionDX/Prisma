@@ -5,7 +5,7 @@ namespace prisma::desktop::widgets {
 using namespace prismaui;
 using namespace detail;
 
-ElementPtr gradient_bar(const GradientBarProps& props, const StudioPalette& pal) {
+ElementPtr gradient_bar(const GradientBarProps& props, const ThemePalette& pal) {
     const uint64_t hid = element_id(props.id);
     struct GradDragState {
         int dragging_idx = -1;

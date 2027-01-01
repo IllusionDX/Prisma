@@ -5,8 +5,8 @@ namespace prisma::desktop::dialogs {
 using namespace prismaui;
 using namespace prisma::desktop::widgets;
 
-void build_filter_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
-                         const StudioPalette& pal, Window& win,
+void build_filter_dialog(Div& card, AppState& st, DocumentTab* cur,
+                         const ThemePalette& pal, Window& win,
                          const std::function<void()>& dismiss) {
     if (!cur) return;
     auto& dlg = st.dialogs;
@@ -14,7 +14,7 @@ void build_filter_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
         return build_chip_button(id, label, active, pal, std::move(fn));
     };
 
-    if (dlg.active == StudioModalKind::GaussianBlur) {
+    if (dlg.active == ModalKind::GaussianBlur) {
         card.child(modal_header("Gaussian Blur", pal, dismiss, &dlg, &win, 410.0f));
         auto body = div().flex().flex_col().w_full().p(12.0f).gap(8.0f);
         body.child(scrub_bar({
@@ -61,18 +61,18 @@ void build_filter_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                         st.status_message = "Applied Gaussian Blur (" +
                             std::to_string(static_cast<int>(std::lround(dlg.blur_radius))) + " px)";
                     }
-                    dlg.active = StudioModalKind::None;
+                    dlg.active = ModalKind::None;
                     w.notify();
                 }))
         );
-    } else if (dlg.active == StudioModalKind::CorrectionLayer) {
+    } else if (dlg.active == ModalKind::CorrectionLayer) {
         auto cancel_corr = [&st, cur, &win]() {
             if (!st.dialogs.corr_creating_new &&
                 st.dialogs.corr_layer_index >= 0 &&
                 st.dialogs.corr_layer_index < cur->doc.count()) {
                 cur->doc.setLayerCorrectionParams(st.dialogs.corr_layer_index, st.dialogs.corr_orig_params, false);
             }
-            st.dialogs.active = StudioModalKind::None;
+            st.dialogs.active = ModalKind::None;
             win.notify();
         };
 
@@ -190,7 +190,7 @@ void build_filter_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                                 cur->doc.setLayerCorrectionParams(dlg.corr_layer_index, dlg.corr_params, true);
                                 st.status_message = "Updated adjustment layer";
                             }
-                            dlg.active = StudioModalKind::None;
+                            dlg.active = ModalKind::None;
                             w.notify();
                         }))
                 )

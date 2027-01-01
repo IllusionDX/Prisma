@@ -7,9 +7,9 @@ namespace prisma::desktop::dialogs {
 using namespace prismaui;
 using namespace prisma::desktop::widgets;
 
-Div modal_header(const char* title, const StudioPalette& pal,
+Div modal_header(const char* title, const ThemePalette& pal,
                  const std::function<void()>& dismiss,
-                 StudioDialogState* drag_dlg, Window* drag_win, float modal_w) {
+                 DialogState* drag_dlg, Window* drag_win, float modal_w) {
     auto hdr = div().id("studio-modal-header").flex().flex_row().w_full().h(34).px(12.0f)
         .items_center().justify_between()
         .bg(pal.bg_chrome).border_b(1.0f, pal.border_hairline)
@@ -56,7 +56,7 @@ Div modal_header(const char* title, const StudioPalette& pal,
 }
 
 Div modal_action_btn(const char* id, const char* label, bool primary,
-                     const StudioPalette& pal, std::function<void(Window&)> fn) {
+                     const ThemePalette& pal, std::function<void(Window&)> fn) {
     return div().id(id).h(28).px(14.0f).rounded(2.0f)
         .flex().flex_row().items_center().justify_center().cursor_pointer()
         .bg(primary ? pal.bg_selected : pal.bg_control)
@@ -66,47 +66,47 @@ Div modal_action_btn(const char* id, const char* label, bool primary,
         .on_click([fn = std::move(fn)](ClickEvent&, Window& w) { fn(w); });
 }
 
-ElementPtr build_active_modal(StudioAppState& st, DocumentTab* cur,
-                              const StudioPalette& pal, Window& win,
+ElementPtr build_active_modal(AppState& st, DocumentTab* cur,
+                              const ThemePalette& pal, Window& win,
                               const ModalActions& actions) {
     auto& dlg = st.dialogs;
-    if (dlg.active == StudioModalKind::None) return nullptr;
+    if (dlg.active == ModalKind::None) return nullptr;
 
     auto on_settings_changed = actions.on_settings_changed;
     auto dismiss = [&st, cur, &win, on_settings_changed]() {
-        if (st.dialogs.active == StudioModalKind::GaussianBlur && cur && cur->doc.isGaussianBlurActive()) {
+        if (st.dialogs.active == ModalKind::GaussianBlur && cur && cur->doc.isGaussianBlurActive()) {
             cur->doc.cancelGaussianBlur();
             cur->mark_active_thumb_dirty();
         }
-        if (st.dialogs.active == StudioModalKind::SubToolDetail) {
+        if (st.dialogs.active == ModalKind::SubToolDetail) {
             st.save_brushes();
         }
-        if (st.dialogs.active == StudioModalKind::UnsavedChanges) {
+        if (st.dialogs.active == ModalKind::UnsavedChanges) {
             st.dialogs.quit_after_close_sequence = false;
         }
-        if (st.dialogs.active == StudioModalKind::Preferences && st.dialogs.pref_backup_valid) {
+        if (st.dialogs.active == ModalKind::Preferences && st.dialogs.pref_backup_valid) {
             st.settings = st.dialogs.pref_backup;
             st.dialogs.pref_backup_valid = false;
             st.dialogs.rebinding_action_id.clear();
             if (on_settings_changed) on_settings_changed();
         }
         st.dialogs.modal_dragging = false;
-        st.dialogs.modal_pos_kind = StudioModalKind::None;
-        st.dialogs.active = StudioModalKind::None;
+        st.dialogs.modal_pos_kind = ModalKind::None;
+        st.dialogs.active = ModalKind::None;
         win.notify();
     };
 
     float modal_w = 410.0f;
     float approx_h = 360.0f;
-    if (dlg.active == StudioModalKind::SubToolDetail) { modal_w = 740.0f; approx_h = 560.0f; }
-    else if (dlg.active == StudioModalKind::Preferences) { modal_w = 680.0f; approx_h = 520.0f; }
-    else if (dlg.active == StudioModalKind::ExportOptions) { modal_w = 440.0f; approx_h = 380.0f; }
-    else if (dlg.active == StudioModalKind::Session) { modal_w = 440.0f; approx_h = 380.0f; }
+    if (dlg.active == ModalKind::SubToolDetail) { modal_w = 740.0f; approx_h = 560.0f; }
+    else if (dlg.active == ModalKind::Preferences) { modal_w = 680.0f; approx_h = 520.0f; }
+    else if (dlg.active == ModalKind::ExportOptions) { modal_w = 440.0f; approx_h = 380.0f; }
+    else if (dlg.active == ModalKind::Session) { modal_w = 440.0f; approx_h = 380.0f; }
 
     const bool is_draggable_floating =
-        (dlg.active == StudioModalKind::SubToolDetail ||
-         dlg.active == StudioModalKind::GaussianBlur ||
-         dlg.active == StudioModalKind::CorrectionLayer);
+        (dlg.active == ModalKind::SubToolDetail ||
+         dlg.active == ModalKind::GaussianBlur ||
+         dlg.active == ModalKind::CorrectionLayer);
 
     if (is_draggable_floating && dlg.modal_pos_kind != dlg.active) {
         const Size vp = win.viewport_size();
@@ -121,25 +121,25 @@ ElementPtr build_active_modal(StudioAppState& st, DocumentTab* cur,
         .on_mouse_down([](MouseDownEvent& ev) { ev.handled = true; });
 
     switch (dlg.active) {
-    case StudioModalKind::NewDocument:
-    case StudioModalKind::CanvasSize:
-    case StudioModalKind::ImageResolution:
-    case StudioModalKind::ExportOptions:
-    case StudioModalKind::Preferences:
-    case StudioModalKind::UnsavedChanges:
+    case ModalKind::NewDocument:
+    case ModalKind::CanvasSize:
+    case ModalKind::ImageResolution:
+    case ModalKind::ExportOptions:
+    case ModalKind::Preferences:
+    case ModalKind::UnsavedChanges:
         build_document_dialog(card, st, cur, pal, win, dismiss, actions);
         break;
-    case StudioModalKind::GaussianBlur:
-    case StudioModalKind::CorrectionLayer:
+    case ModalKind::GaussianBlur:
+    case ModalKind::CorrectionLayer:
         build_filter_dialog(card, st, cur, pal, win, dismiss);
         break;
-    case StudioModalKind::SubToolDetail:
+    case ModalKind::SubToolDetail:
         build_brush_detail_dialog(card, st, pal, win, dismiss);
         break;
-    case StudioModalKind::Session:
+    case ModalKind::Session:
         build_session_dialog(card, st, cur, pal, win, dismiss);
         break;
-    case StudioModalKind::None:
+    case ModalKind::None:
         return nullptr;
     }
 

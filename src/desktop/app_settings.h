@@ -15,7 +15,7 @@
 
 namespace prisma::desktop {
 
-struct StudioSettings {
+struct AppSettings {
     bool dark_theme = true;
     float ui_scale = 1.0f;
     float left_width = 256.0f;
@@ -85,7 +85,7 @@ struct StudioSettings {
     }
 };
 
-inline std::filesystem::path studio_config_dir() {
+inline std::filesystem::path app_config_dir() {
     namespace fs = std::filesystem;
 #ifdef _WIN32
     char* local_app = nullptr;
@@ -104,8 +104,8 @@ inline std::filesystem::path studio_config_dir() {
 #endif
 }
 
-inline std::filesystem::path studio_settings_path() {
-    return studio_config_dir() / "settings.json";
+inline std::filesystem::path app_settings_path() {
+    return app_config_dir() / "settings.json";
 }
 
 inline nlohmann::json serialize_curve_json(const prisma::Curve& c) {
@@ -144,7 +144,7 @@ inline void deserialize_curve_json(const nlohmann::json& j, prisma::Curve& out) 
     }
 }
 
-inline void load_studio_settings(StudioSettings& out) {
+inline void load_studio_settings(AppSettings& out) {
     try {
         nlohmann::json j;
         if (!load_settings_json_db(j) || !j.is_object()) return;
@@ -225,7 +225,7 @@ inline void load_studio_settings(StudioSettings& out) {
     }
 }
 
-inline void save_studio_settings(const StudioSettings& s) {
+inline void save_studio_settings(const AppSettings& s) {
     try {
         nlohmann::json j = {
             {"dark_theme", s.dark_theme},

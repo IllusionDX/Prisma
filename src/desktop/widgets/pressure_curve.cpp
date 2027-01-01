@@ -4,7 +4,7 @@ namespace prisma::desktop::widgets {
 
 using namespace prismaui;
 
-ElementPtr pressure_curve(const PressureCurveProps& props, const StudioPalette& pal) {
+ElementPtr pressure_curve(const PressureCurveProps& props, const ThemePalette& pal) {
     const uint64_t hid = element_id(props.id);
     struct CurveDragState {
         int dragging_idx = -1;

@@ -463,7 +463,7 @@ TEST_CASE("Folder hierarchy, 16F multi-depth document I/O, and shortcut override
 
 TEST_CASE("Stylus pressure dynamics modulate painted dab area even with default linear curve", "[desktop][pressure][regression]") {
     auto count_painted_pixels = [](bool pressure_size, float pressure) -> size_t {
-        StudioAppState st{};
+        AppState st{};
         build_default_brush_library(st.brush_lib);
         st.select_preset(st.brush_lib.find_preset_index("pen.gpen"));
 
@@ -514,7 +514,7 @@ TEST_CASE("Stylus pressure dynamics modulate painted dab area even with default 
 
 TEST_CASE("Canvas viewport pan drag (Space+drag, middle mouse, Hand tool) and Space key release",
           "[desktop][canvas][pan][regression]") {
-    StudioAppState st{};
+    AppState st{};
     build_default_brush_library(st.brush_lib);
     st.select_preset(st.brush_lib.find_preset_index("pen.gpen"));
     st.create_new_document(400, 300);
@@ -533,8 +533,8 @@ TEST_CASE("Canvas viewport pan drag (Space+drag, middle mouse, Hand tool) and Sp
                 st.canvas_focus = w.create_focus_handle();
                 st.canvas_focus.focus(w);
             }
-            const auto pal = st.dark_theme ? widgets::StudioPalette::obsidian()
-                                           : widgets::StudioPalette::light();
+            const auto pal = st.dark_theme ? widgets::ThemePalette::obsidian()
+                                           : widgets::ThemePalette::light();
             return prismaui::div()
                 .size_full()
                 .track_focus(st.canvas_focus)
@@ -710,7 +710,7 @@ prismaui::CursorKind find_hitbox_cursor(prismaui::Element& root, prismaui::Windo
 
 TEST_CASE("Canvas cursor switches cleanly between Hidden (brush), Hand (Space), and ZoomIn/ZoomOut (Ctrl+Space)",
           "[desktop][canvas][cursor][regression]") {
-    StudioAppState st{};
+    AppState st{};
     build_default_brush_library(st.brush_lib);
     st.select_preset(st.brush_lib.find_preset_index("pen.gpen"));
     st.create_new_document(400, 300);
@@ -728,7 +728,7 @@ TEST_CASE("Canvas cursor switches cleanly between Hidden (brush), Hand (Space), 
         return;
     }
 
-    const auto pal = widgets::StudioPalette::obsidian();
+    const auto pal = widgets::ThemePalette::obsidian();
     constexpr uint64_t kIdCanvas = prismaui::element_id("prisma::canvas");
     auto probe_cursor = [&]() {
         auto el = panels::build_canvas_column(st, st.current_tab(), pal, *surf.window());
@@ -766,10 +766,10 @@ TEST_CASE("Canvas cursor switches cleanly between Hidden (brush), Hand (Space), 
 
 TEST_CASE("UnsavedChanges Don't Save callback survives ModalActions stack lifetime (no use-after-return)",
           "[desktop][modal][memory][regression]") {
-    StudioAppState st{};
+    AppState st{};
     build_default_brush_library(st.brush_lib);
     st.create_new_document(200, 200);
-    st.dialogs.active = StudioModalKind::UnsavedChanges;
+    st.dialogs.active = ModalKind::UnsavedChanges;
     st.dialogs.pending_close_tab = 0;
     st.dialogs.pending_close_title = "Untitled 1";
     st.dialogs.quit_after_close_sequence = true;
@@ -777,7 +777,7 @@ TEST_CASE("UnsavedChanges Don't Save callback survives ModalActions stack lifeti
     int confirm_calls = 0;
     int confirm_idx = -1;
     bool confirm_save = true;
-    const auto pal = widgets::StudioPalette::obsidian();
+    const auto pal = widgets::ThemePalette::obsidian();
 
     prismaui::WindowOptions wopts{};
     wopts.width = 800;
@@ -849,12 +849,12 @@ TEST_CASE("UnsavedChanges Don't Save callback survives ModalActions stack lifeti
 
 TEST_CASE("SubToolDetail dialog is draggable via header and live scratchpad paints real pixels",
           "[desktop][brush_editor][regression]") {
-    StudioAppState st{};
+    AppState st{};
     build_default_brush_library(st.brush_lib);
     st.select_preset(st.brush_lib.find_preset_index("pen.gpen"));
     st.create_new_document(400, 300);
-    st.dialogs.active = StudioModalKind::SubToolDetail;
-    const auto pal = widgets::StudioPalette::obsidian();
+    st.dialogs.active = ModalKind::SubToolDetail;
+    const auto pal = widgets::ThemePalette::obsidian();
 
     prismaui::WindowOptions wopts{};
     wopts.width = 1100;
@@ -1035,8 +1035,8 @@ TEST_CASE("Dock drop-zone hit-testing resolves Center, directional splits, outer
     CHECK(r_canvas_left.relation == DockDropRelation::Left);
 }
 
-TEST_CASE("StudioPalette obsidian uses neutral carbon gray and obsidian-purple accent", "[desktop][theme]") {
-    const auto pal = widgets::StudioPalette::obsidian();
+TEST_CASE("ThemePalette obsidian uses neutral carbon gray and obsidian-purple accent", "[desktop][theme]") {
+    const auto pal = widgets::ThemePalette::obsidian();
     // Neutral carbon chrome/panel/canvas: green must NOT dominate red or blue (no greenish cast)
     CHECK(pal.bg_canvas.g <= pal.bg_canvas.b);
     CHECK(pal.bg_panel.g <= pal.bg_panel.b);
@@ -1594,7 +1594,7 @@ TEST_CASE("WebP lossless and lossy export/open round-trip preserves alpha and pi
 
 TEST_CASE("Color wheel inside right-docked RetainedView picks hue ring and SV square accurately",
           "[desktop][color_wheel][retained][regression]") {
-    StudioAppState st{};
+    AppState st{};
     build_default_brush_library(st.brush_lib);
     st.select_preset(st.brush_lib.find_preset_index("pen.gpen"));
     st.create_new_document(400, 300);
@@ -1604,8 +1604,8 @@ TEST_CASE("Color wheel inside right-docked RetainedView picks hue ring and SV sq
     st.set_primary_from_hsv();
 
     struct ColorPanelRetainedView final : public prismaui::RetainedView {
-        StudioAppState* st = nullptr;
-        widgets::StudioPalette pal{};
+        AppState* st = nullptr;
+        widgets::ThemePalette pal{};
         prismaui::ElementPtr render(prismaui::Window& w) override {
             return panels::build_color_panel(*st, st->current_tab(), pal, w);
         }
@@ -1624,7 +1624,7 @@ TEST_CASE("Color wheel inside right-docked RetainedView picks hue ring and SV sq
                 vh = w.create_view<ColorPanelRetainedView>();
                 auto* v = w.get_view(vh);
                 v->st = &st;
-                v->pal = widgets::StudioPalette::obsidian();
+                v->pal = widgets::ThemePalette::obsidian();
             }
             return prismaui::div().size_full().child(
                 prismaui::div().absolute().left(900.0f).top(120.0f).w(280.0f).h(320.0f)

@@ -7,7 +7,7 @@ using namespace prismaui;
 ElementPtr brush_size_grid(
     std::string id,
     float selected_size_px,
-    const StudioPalette& pal,
+    const ThemePalette& pal,
     std::function<void(float)> on_select) {
     static constexpr float kSizes[] = {
         1, 2, 4, 7, 10, 14, 20, 28, 40, 60, 90, 140, 200, 300, 400

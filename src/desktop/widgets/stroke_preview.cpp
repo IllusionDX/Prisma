@@ -5,7 +5,7 @@ namespace prisma::desktop::widgets {
 using namespace prismaui;
 using namespace detail;
 
-ElementPtr stroke_preview(const StrokePreviewProps& props, const StudioPalette& pal) {
+ElementPtr stroke_preview(const StrokePreviewProps& props, const ThemePalette& pal) {
     return canvas(nullptr, [props, pal](Rect b, Scene& sc, PaintContext&) {
         if (b.w <= 8.0f || b.h <= 6.0f) return;
 
@@ -60,7 +60,7 @@ ElementPtr stroke_preview(const StrokePreviewProps& props, const StudioPalette& 
 }
 
 ElementPtr engine_stroke_banner(TextureHandle tex, std::string subtool_label,
-                                float height_px, const StudioPalette& pal) {
+                                float height_px, const ThemePalette& pal) {
     auto backdrop_and_stroke = canvas(nullptr, [tex, pal](Rect b, Scene& sc, PaintContext&) {
         if (b.w <= 4.0f || b.h <= 4.0f) return;
         const float half = std::floor(b.w * 0.5f);
@@ -90,7 +90,7 @@ ElementPtr engine_stroke_banner(TextureHandle tex, std::string subtool_label,
 }
 
 ElementPtr engine_tip_dab_box(TextureHandle tex, float width_px, float height_px,
-                              const StudioPalette& pal) {
+                              const ThemePalette& pal) {
     return canvas(nullptr, [tex, pal](Rect b, Scene& sc, PaintContext&) {
         if (b.w <= 4.0f || b.h <= 4.0f) return;
         sc.paint_quad({b, rgb(0x2F3230), rgb(0x2F3230), GradientDirection::None,

@@ -8,8 +8,8 @@ namespace prisma::desktop::panels {
 using namespace prismaui;
 using namespace prisma::desktop::widgets;
 
-ElementPtr build_tool_strip(StudioAppState& st, DocumentTab* cur,
-                            const StudioPalette& pal, Window&) {
+ElementPtr build_tool_strip(AppState& st, DocumentTab* cur,
+                            const ThemePalette& pal, Window&) {
     auto tool_btn = [&](ActiveTool t, const char* id, const char* icon_name, const char* label) {
         const bool sel = (st.tool == t) && !(cur && cur->doc.isTransformActive());
         std::string_view markup = st.icons.get(icon_name);
@@ -89,8 +89,8 @@ ElementPtr build_tool_strip(StudioAppState& st, DocumentTab* cur,
         .into_any();
 }
 
-ElementPtr build_subtools_panel(StudioAppState& st, DocumentTab*,
-                                const StudioPalette& pal, Window& win) {
+ElementPtr build_subtools_panel(AppState& st, DocumentTab*,
+                                const ThemePalette& pal, Window& win) {
     // Rasterize any missing brush row previews across all CPU cores in parallel (eliminates frame-1 stall).
     st.brush_previews.prewarm_row_thumbs_parallel(st.brush_lib.presets, st.dark_theme);
 
@@ -161,7 +161,7 @@ ElementPtr build_subtools_panel(StudioAppState& st, DocumentTab*,
             .on_mouse_down([&st, &win, i](MouseDownEvent& ev) {
                 ev.handled = true;
                 st.select_preset(i);
-                st.dialogs.active = StudioModalKind::SubToolDetail;
+                st.dialogs.active = ModalKind::SubToolDetail;
                 win.notify();
             });
         if (!row_wrench.empty()) {
@@ -398,8 +398,8 @@ ElementPtr build_subtools_panel(StudioAppState& st, DocumentTab*,
         .into_any();
 }
 
-ElementPtr build_tool_property_panel(StudioAppState& st, DocumentTab* cur,
-                                     const StudioPalette& pal, Window& win) {
+ElementPtr build_tool_property_panel(AppState& st, DocumentTab* cur,
+                                     const ThemePalette& pal, Window& win) {
     auto prop_chip = [&](const char* id, const char* label, bool active, std::function<void(Window&)> fn) {
         return build_chip_button(id, label, active, pal, std::move(fn));
     };
@@ -919,7 +919,7 @@ ElementPtr build_tool_property_panel(StudioAppState& st, DocumentTab* cur,
                 }));
             }
             action_row.child(div().flex_1().child(prop_chip("open-detail-btn", "Sub Tool Detail...", true, [&st](Window& w) {
-                st.dialogs.active = StudioModalKind::SubToolDetail;
+                st.dialogs.active = ModalKind::SubToolDetail;
                 w.notify();
             })));
             sec.child(std::move(action_row));
@@ -941,8 +941,8 @@ ElementPtr build_tool_property_panel(StudioAppState& st, DocumentTab* cur,
         .into_any();
 }
 
-ElementPtr build_brush_size_panel(StudioAppState& st, DocumentTab*,
-                                  const StudioPalette& pal, Window&) {
+ElementPtr build_brush_size_panel(AppState& st, DocumentTab*,
+                                  const ThemePalette& pal, Window&) {
     return div().id("dock-brushsize-scroll").flex().flex_col().flex_1().size_full().bg(pal.bg_panel)
         .overflow_y_scroll().scroll_y(st.dock_ui.brushsize_scroll_y)
         .on_layout([&st](Rect b, float content_h) {
@@ -964,8 +964,8 @@ ElementPtr build_brush_size_panel(StudioAppState& st, DocumentTab*,
         .into_any();
 }
 
-ElementPtr build_left_dock_panel(StudioAppState& st, DocumentTab* cur,
-                                 const StudioPalette& pal, Window& win) {
+ElementPtr build_left_dock_panel(AppState& st, DocumentTab* cur,
+                                 const ThemePalette& pal, Window& win) {
     return div().flex().flex_col().w(st.left_width).h_full().bg(pal.bg_panel)
         .child(build_subtools_panel(st, cur, pal, win))
         .child(build_tool_property_panel(st, cur, pal, win))
@@ -973,7 +973,7 @@ ElementPtr build_left_dock_panel(StudioAppState& st, DocumentTab* cur,
         .into_any();
 }
 
-ElementPtr build_subtool_context_menu(StudioAppState& st, const StudioPalette& pal, Window& win) {
+ElementPtr build_subtool_context_menu(AppState& st, const ThemePalette& pal, Window& win) {
     const int pidx = st.subtool_ctx_preset;
     const int fidx = st.subtool_ctx_folder;
     const bool valid_preset = (pidx >= 0 && pidx < static_cast<int>(st.brush_lib.presets.size()));
@@ -1008,7 +1008,7 @@ ElementPtr build_subtool_context_menu(StudioAppState& st, const StudioPalette& p
         auto& bp = st.brush_lib.presets[static_cast<size_t>(pidx)];
         card.child(item("stctx-detail", "Sub Tool Detail...", [&st, pidx]() {
             st.select_preset(pidx);
-            st.dialogs.active = StudioModalKind::SubToolDetail;
+            st.dialogs.active = ModalKind::SubToolDetail;
         }));
         card.child(item("stctx-fav", bp.favorite ? "Remove from Favorites" : "Add to Favorites", [&st, pidx]() {
             st.brush_lib.presets[static_cast<size_t>(pidx)].favorite =

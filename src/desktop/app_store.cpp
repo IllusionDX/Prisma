@@ -1286,8 +1286,8 @@ bool read_folders_and_presets(sqlite3* db, std::vector<BrushFolder>& out_folders
 
 } // namespace
 
-std::filesystem::path studio_store_path() {
-    return studio_config_dir() / "prisma.db";
+std::filesystem::path app_store_path() {
+    return app_config_dir() / "prisma.db";
 }
 
 bool load_settings_json_db(nlohmann::json& out, const std::filesystem::path& db_path) {

@@ -13,7 +13,7 @@
 namespace prisma::desktop::widgets {
 
 // Minimalist, low-glare neutral carbon-gray studio palette with obsidian-purple highlights.
-struct StudioPalette {
+struct ThemePalette {
     prismaui::Color bg_canvas;       // Neutral carbon surround behind the document page
     prismaui::Color bg_chrome;       // Titlebar, toolstrip, statusbar, dock chrome
     prismaui::Color bg_panel;        // Flush panel interior
@@ -34,7 +34,7 @@ struct StudioPalette {
     prismaui::Color danger_hover;    // Window close button hover
     bool is_dark = true;
 
-    static StudioPalette obsidian() noexcept {
+    static ThemePalette obsidian() noexcept {
         using prismaui::rgb;
         return {
             rgb(0x18181B), // bg_canvas (pure neutral carbon)
@@ -59,7 +59,7 @@ struct StudioPalette {
         };
     }
 
-    static StudioPalette light() noexcept {
+    static ThemePalette light() noexcept {
         using prismaui::rgb;
         return {
             rgb(0xD8D8DC), // bg_canvas
@@ -124,7 +124,7 @@ struct ScrubBarProps {
 };
 
 // Compact flat scrubbable value bar (horizontal drag, Shift 0.1x precision, wheel stepping).
-prismaui::ElementPtr scrub_bar(const ScrubBarProps& props, const StudioPalette& pal);
+prismaui::ElementPtr scrub_bar(const ScrubBarProps& props, const ThemePalette& pal);
 
 // Compact single-line editable text box backed by TextBufferInputHandler + KeyContext("TextInput").
 struct TextInputProps {
@@ -140,7 +140,7 @@ struct TextInputProps {
     std::function<void()> on_cancel{};
 };
 
-prismaui::ElementPtr text_input_box(const TextInputProps& props, const StudioPalette& pal, prismaui::Window& win);
+prismaui::ElementPtr text_input_box(const TextInputProps& props, const ThemePalette& pal, prismaui::Window& win);
 
 // Supersampled HSV Color Wheel (sleek Hue ring + Saturation/Value square with dual-contrast markers).
 prismaui::ElementPtr color_wheel(
@@ -150,21 +150,21 @@ prismaui::ElementPtr color_wheel(
     float val,
     float height_px,
     ColorWheelCache& cache,
-    const StudioPalette& pal,
+    const ThemePalette& pal,
     std::function<void(float new_h_deg, float new_s, float new_v)> on_change);
 
 // Compact 5x3 proportional brush diameter preset dot grid (1..400 px, log-scaled circles).
 prismaui::ElementPtr brush_size_grid(
     std::string id,
     float selected_size_px,
-    const StudioPalette& pal,
+    const ThemePalette& pal,
     std::function<void(float)> on_select);
 
 // Compact 4-step Antialias segmented selector (0=None, 1=Weak, 2=Medium, 3=Strong).
 prismaui::ElementPtr antialias_strip(
     std::string id,
     int level,
-    const StudioPalette& pal,
+    const ThemePalette& pal,
     std::function<void(int)> on_change);
 
 struct StrokePreviewProps {
@@ -178,19 +178,19 @@ struct StrokePreviewProps {
 };
 
 // Fast procedural S-curve fallback preview.
-prismaui::ElementPtr stroke_preview(const StrokePreviewProps& props, const StudioPalette& pal);
+prismaui::ElementPtr stroke_preview(const StrokePreviewProps& props, const ThemePalette& pal);
 
 // Authentic offscreen C++ engine-rendered S-curve stroke banner over a split light/dark backdrop.
 prismaui::ElementPtr engine_stroke_banner(prismaui::TextureHandle tex,
                                           std::string subtool_label,
                                           float height_px,
-                                          const StudioPalette& pal);
+                                          const ThemePalette& pal);
 
 // Authentic offscreen C++ engine-rendered single-dab tip box (120x96).
 prismaui::ElementPtr engine_tip_dab_box(prismaui::TextureHandle tex,
                                         float width_px,
                                         float height_px,
-                                        const StudioPalette& pal);
+                                        const ThemePalette& pal);
 
 struct NavigatorProps {
     std::string id;
@@ -208,7 +208,7 @@ struct NavigatorProps {
 };
 
 // Zero-copy miniature canvas preview with live viewport box and click/drag pan navigation.
-prismaui::ElementPtr navigator_preview(const NavigatorProps& props, const StudioPalette& pal);
+prismaui::ElementPtr navigator_preview(const NavigatorProps& props, const ThemePalette& pal);
 
 // Compact layer or mask preview thumbnail with subtle dark transparency checkerboard.
 prismaui::ElementPtr layer_thumbnail(
@@ -217,7 +217,7 @@ prismaui::ElementPtr layer_thumbnail(
     float height_px,
     bool active_border,
     bool show_disabled_x,
-    const StudioPalette& pal);
+    const ThemePalette& pal);
 
 // Multi-stop gradient editor bar (checkerboard ramp + draggable/addable/removable stop handles).
 struct GradientStopUi {
@@ -234,7 +234,7 @@ struct GradientBarProps {
     std::function<void()> on_change{};
 };
 
-prismaui::ElementPtr gradient_bar(const GradientBarProps& props, const StudioPalette& pal);
+prismaui::ElementPtr gradient_bar(const GradientBarProps& props, const ThemePalette& pal);
 
 // Interactive monotone-cubic pressure curve widget backed directly by prisma::Curve.
 struct PressureCurveProps {
@@ -244,7 +244,7 @@ struct PressureCurveProps {
     std::function<void()> on_change{};
 };
 
-prismaui::ElementPtr pressure_curve(const PressureCurveProps& props, const StudioPalette& pal);
+prismaui::ElementPtr pressure_curve(const PressureCurveProps& props, const ThemePalette& pal);
 
 // Human-readable studio label for prisma::BlendMode.
 const char* blend_mode_label(prisma::BlendMode mode);

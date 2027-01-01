@@ -9,8 +9,8 @@ namespace prisma::desktop::dialogs {
 using namespace prismaui;
 using namespace prisma::desktop::widgets;
 
-void build_brush_detail_dialog(Div& card, StudioAppState& st,
-                               const StudioPalette& pal, Window& win,
+void build_brush_detail_dialog(Div& card, AppState& st,
+                               const ThemePalette& pal, Window& win,
                                const std::function<void()>& dismiss) {
     auto& dlg = st.dialogs;
     auto& bp = st.current_preset();

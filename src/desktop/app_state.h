@@ -21,7 +21,7 @@
 
 namespace prisma::desktop {
 
-enum class StudioModalKind : uint8_t {
+enum class ModalKind : uint8_t {
     None = 0,
     NewDocument = 1,
     GaussianBlur = 2,
@@ -126,8 +126,8 @@ struct BrushScratchpad {
     }
 };
 
-struct StudioDialogState {
-    StudioModalKind active = StudioModalKind::None;
+struct DialogState {
+    ModalKind active = ModalKind::None;
 
     // New Document options
     int new_width = 1920;
@@ -174,7 +174,7 @@ struct StudioDialogState {
 
     // Preferences dialog
     int pref_tab = 0; // 0=Interface, 1=Tablet & Stylus, 2=Performance, 3=Author & Metadata
-    StudioSettings pref_backup{};
+    AppSettings pref_backup{};
     bool pref_backup_valid = false;
     std::string rebinding_action_id;
 
@@ -187,7 +187,7 @@ struct StudioDialogState {
     bool scratchpad_cursor_in = false;
 
     // Floating modal drag state (SubToolDetail, GaussianBlur, CorrectionLayer)
-    StudioModalKind modal_pos_kind = StudioModalKind::None;
+    ModalKind modal_pos_kind = ModalKind::None;
     float modal_x = 0.0f;
     float modal_y = 0.0f;
     bool modal_dragging = false;
@@ -208,9 +208,9 @@ struct StudioDialogState {
     std::string session_error_msg;
 };
 
-struct StudioAppState {
+struct AppState {
     IconLibrary icons;
-    StudioSettings settings{};
+    AppSettings settings{};
     BrushLibrary brush_lib{};
     EngineBrushPreviewCache brush_previews{};
 
@@ -317,7 +317,7 @@ struct StudioAppState {
     prismaui::Vec2 xf_drag_start_doc{};
 
     // Modal dialogs state
-    StudioDialogState dialogs{};
+    DialogState dialogs{};
 
     // Color state
     float hue_deg = 215.0f;
@@ -379,7 +379,7 @@ struct StudioAppState {
     float blend_max_scroll = 0.0f;
     std::string status_message = "Ready";
 
-    StudioAppState() {
+    AppState() {
         build_default_brush_library(brush_lib);
     }
 
@@ -533,7 +533,7 @@ struct StudioAppState {
             dialogs.quit_after_close_sequence = false;
             dialogs.pending_close_tab = idx;
             dialogs.pending_close_title = tabs[idx]->title;
-            dialogs.active = StudioModalKind::UnsavedChanges;
+            dialogs.active = ModalKind::UnsavedChanges;
             return;
         }
         close_tab_immediate(idx, gpu);
@@ -559,7 +559,7 @@ struct StudioAppState {
             dialogs.quit_after_close_sequence = true;
             dialogs.pending_close_tab = dirty_idx;
             dialogs.pending_close_title = tabs[dirty_idx]->title;
-            dialogs.active = StudioModalKind::UnsavedChanges;
+            dialogs.active = ModalKind::UnsavedChanges;
             w.notify();
             return false;
         }
@@ -631,7 +631,7 @@ struct StudioAppState {
 
 // Shared compact UI helper used by panels and dialogs, with optional click-to-collapse toggle.
 inline prismaui::Div build_section_header(const char* title, const std::string& right_note,
-                                          const widgets::StudioPalette& pal,
+                                          const widgets::ThemePalette& pal,
                                           bool* toggle_flag = nullptr,
                                           const char* toggle_id = nullptr) {
     using namespace prismaui;
@@ -659,7 +659,7 @@ inline prismaui::Div build_section_header(const char* title, const std::string& 
 }
 
 inline prismaui::Div build_chip_button(const char* id, const char* label, bool active,
-                                       const widgets::StudioPalette& pal,
+                                       const widgets::ThemePalette& pal,
                                        std::function<void(prismaui::Window&)> fn) {
     using namespace prismaui;
     return div().id(id).h_rem(1.375f).px_rem(0.44f).rounded(2.0f)

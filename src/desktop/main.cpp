@@ -25,7 +25,7 @@ using namespace prisma::desktop::widgets;
 namespace {
 
 
-bool save_tab_as_dialog(StudioAppState& st, DocumentTab& tab, Window& w, bool native_default) {
+bool save_tab_as_dialog(AppState& st, DocumentTab& tab, Window& w, bool native_default) {
     const ExportOptionsConfig eo = st.effective_export_options();
     const int fi = native_default ? 10 : std::clamp(eo.format_index, 0, 10);
 
@@ -66,7 +66,7 @@ bool save_tab_as_dialog(StudioAppState& st, DocumentTab& tab, Window& w, bool na
     return false;
 }
 
-bool save_tab_in_place_or_prompt(StudioAppState& st, DocumentTab& tab, Window& w) {
+bool save_tab_in_place_or_prompt(AppState& st, DocumentTab& tab, Window& w) {
     if (is_in_place_writable_path(tab.file_path)) {
         const ExportOptionsConfig eo = st.effective_export_options();
         if (export_document_file(tab, tab.file_path, eo)) {
@@ -82,7 +82,7 @@ bool save_tab_in_place_or_prompt(StudioAppState& st, DocumentTab& tab, Window& w
     return save_tab_as_dialog(st, tab, w, true);
 }
 
-int import_brush_path(StudioAppState& st, const std::string& path) {
+int import_brush_path(AppState& st, const std::string& path) {
     std::string ext = std::filesystem::path(path).extension().string();
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     std::string err;
@@ -120,7 +120,7 @@ int import_brush_path(StudioAppState& st, const std::string& path) {
     return 0;
 }
 
-void register_studio_actions(StudioAppState& st, Window& win) {
+void register_app_actions(AppState& st, Window& win) {
     apply_studio_key_bindings(win, st.settings.key_bindings);
 
     win.on_close_requested([&st](Window& w) -> bool {
@@ -137,7 +137,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
         st.open_menu = -1;
         st.dialogs.pref_backup = st.settings;
         st.dialogs.pref_backup_valid = true;
-        st.dialogs.active = StudioModalKind::Preferences;
+        st.dialogs.active = ModalKind::Preferences;
         w.notify();
     });
     win.on_action("file::new_dialog", [&st](Window& w) {
@@ -147,7 +147,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
         st.dialogs.new_dpi = st.settings.default_new_dpi;
         st.dialogs.new_color_mode = st.settings.default_color_mode;
         st.dialogs.new_depth = st.settings.default_depth;
-        st.dialogs.active = StudioModalKind::NewDocument;
+        st.dialogs.active = ModalKind::NewDocument;
         w.notify();
     });
     win.on_action("file::close_tab", [&st](Window& w) {
@@ -214,7 +214,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
         st.open_menu = -1;
         if (auto* tab = st.current_tab()) {
             st.finish_active_sessions(tab, true);
-            st.dialogs.active = StudioModalKind::ExportOptions;
+            st.dialogs.active = ModalKind::ExportOptions;
         }
         w.notify();
     });
@@ -328,7 +328,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
             st.dialogs.canvas_orig_h = tab->doc.height();
             st.dialogs.canvas_anchor_x = 1;
             st.dialogs.canvas_anchor_y = 1;
-            st.dialogs.active = StudioModalKind::CanvasSize;
+            st.dialogs.active = ModalKind::CanvasSize;
         }
         w.notify();
     });
@@ -342,7 +342,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
             st.dialogs.img_orig_h = tab->doc.height();
             st.dialogs.img_dpi = static_cast<float>(tab->doc.dpi());
             st.dialogs.img_aspect = static_cast<float>(tab->doc.width()) / std::max(1.0f, static_cast<float>(tab->doc.height()));
-            st.dialogs.active = StudioModalKind::ImageResolution;
+            st.dialogs.active = ModalKind::ImageResolution;
         }
         w.notify();
     });
@@ -410,25 +410,25 @@ void register_studio_actions(StudioAppState& st, Window& win) {
         w.notify();
     });
     win.on_action("session::cancel", [&st](Window& w) {
-        if (st.dialogs.active != StudioModalKind::None) {
-            if (st.dialogs.active == StudioModalKind::GaussianBlur) {
+        if (st.dialogs.active != ModalKind::None) {
+            if (st.dialogs.active == ModalKind::GaussianBlur) {
                 if (auto* t = st.current_tab(); t && t->doc.isGaussianBlurActive()) { t->doc.cancelGaussianBlur(); t->mark_active_thumb_dirty(); }
             }
-            if (st.dialogs.active == StudioModalKind::CorrectionLayer && !st.dialogs.corr_creating_new) {
+            if (st.dialogs.active == ModalKind::CorrectionLayer && !st.dialogs.corr_creating_new) {
                 if (auto* t = st.current_tab(); t && st.dialogs.corr_layer_index >= 0 && st.dialogs.corr_layer_index < t->doc.count()) {
                     t->doc.setLayerCorrectionParams(st.dialogs.corr_layer_index, st.dialogs.corr_orig_params, false);
                 }
             }
-            if (st.dialogs.active == StudioModalKind::UnsavedChanges) {
+            if (st.dialogs.active == ModalKind::UnsavedChanges) {
                 st.dialogs.quit_after_close_sequence = false;
             }
-            if (st.dialogs.active == StudioModalKind::Preferences && st.dialogs.pref_backup_valid) {
+            if (st.dialogs.active == ModalKind::Preferences && st.dialogs.pref_backup_valid) {
                 st.settings = st.dialogs.pref_backup;
                 st.dialogs.pref_backup_valid = false;
                 st.dark_theme = st.settings.dark_theme;
                 w.set_root_font_size(16.0f * st.settings.ui_scale);
             }
-            st.dialogs.active = StudioModalKind::None;
+            st.dialogs.active = ModalKind::None;
         } else if (auto* t = st.current_tab()) {
             st.finish_active_sessions(t, false);
         }
@@ -451,7 +451,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
                 st.dialogs.corr_layer_index = -1;
                 st.dialogs.corr_params = {};
                 st.dialogs.corr_params.kind = kind;
-                st.dialogs.active = StudioModalKind::CorrectionLayer;
+                st.dialogs.active = ModalKind::CorrectionLayer;
             }
         }
         w.notify();
@@ -558,7 +558,7 @@ void register_studio_actions(StudioAppState& st, Window& win) {
                 st.dialogs.blur_radius = 6.0f;
                 st.dialogs.blur_preview = true;
                 t->doc.previewGaussianBlur(st.dialogs.blur_radius);
-                st.dialogs.active = StudioModalKind::GaussianBlur;
+                st.dialogs.active = ModalKind::GaussianBlur;
             }
         }
         w.notify();
@@ -770,7 +770,7 @@ struct ChordTarget {
 };
 
 int run_prisma_desktop(PreferredBackend backend) {
-    StudioAppState st;
+    AppState st;
     load_studio_settings(st.settings);
     load_brush_library(st.brush_lib);
     if (const int pidx = st.brush_lib.find_preset_index(st.brush_lib.active_preset_id); pidx >= 0) {
@@ -796,7 +796,7 @@ int run_prisma_desktop(PreferredBackend backend) {
     opts.height = 900;
     opts.min_size = Size{860.0f, 560.0f};
     opts.decorations = WindowDecorations::ClientSide;
-    opts.clear_color = StudioPalette::obsidian().bg_chrome;
+    opts.clear_color = ThemePalette::obsidian().bg_chrome;
     opts.backend = backend;
     opts.enable_wintab = st.settings.enable_wintab;
     opts.root_font_size = 16.0f * st.settings.ui_scale;
@@ -839,7 +839,7 @@ int run_prisma_desktop(PreferredBackend backend) {
                     w.notify();
                 }
             });
-            register_studio_actions(st, win);
+            register_app_actions(st, win);
 
             // Poll active multiplayer session at ~60 Hz (no-op when offline)
             win.set_interval(16, [&st](Window& w) {
@@ -849,7 +849,7 @@ int run_prisma_desktop(PreferredBackend backend) {
                 const auto res = st.session_mgr.poll(tab->doc);
                 bool ui_dirty = res.document_replaced || res.document_mutated || res.peers_changed ||
                                 res.cursors_changed || res.brush_status_changed || res.disconnected ||
-                                st.dialogs.active == StudioModalKind::Session;
+                                st.dialogs.active == ModalKind::Session;
                 if (res.document_replaced) {
                     tab->doc.markAllDirty();
                     tab->needs_full_upload = true;
@@ -953,7 +953,7 @@ int run_prisma_desktop(PreferredBackend backend) {
             win.set_focus(st.canvas_focus.id);
         }
 
-        const StudioPalette pal = st.dark_theme ? StudioPalette::obsidian() : StudioPalette::light();
+        const ThemePalette pal = st.dark_theme ? ThemePalette::obsidian() : ThemePalette::light();
         const bool win_focused = win.is_window_focused();
         const bool is_max = win.is_maximized();
         DocumentTab* cur = st.current_tab();
@@ -1081,7 +1081,7 @@ int run_prisma_desktop(PreferredBackend backend) {
                     return;
                 }
 
-                if (ev.pressed && st.dialogs.active == StudioModalKind::None) {
+                if (ev.pressed && st.dialogs.active == ModalKind::None) {
                     const std::string chord = key_event_to_chord_spec(ev);
                     if (!chord.empty()) {
                         std::vector<ChordTarget> targets;
@@ -1236,7 +1236,7 @@ int run_prisma_desktop(PreferredBackend backend) {
                         st.active_tab = next_dirty;
                         st.dialogs.pending_close_tab = next_dirty;
                         st.dialogs.pending_close_title = st.tabs[next_dirty]->title;
-                        st.dialogs.active = StudioModalKind::UnsavedChanges;
+                        st.dialogs.active = ModalKind::UnsavedChanges;
                     }
                 }
             }

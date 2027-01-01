@@ -9,7 +9,7 @@
 #include "widgets/widgets.h"
 
 namespace prisma::desktop {
-struct StudioAppState;
+struct AppState;
 struct DocumentTab;
 }
 
@@ -83,8 +83,8 @@ DropTargetResult resolve_dock_drop_target(const DockInteractionState& ui,
 
 // Renders the complete recursive dock workspace (splits, splitters, tabbed panel frames,
 // floating palettes, and live obsidian-purple drop-zone preview overlays).
-prismaui::ElementPtr build_dock_workspace(StudioAppState& st, DocumentTab* cur,
-                                          const widgets::StudioPalette& pal,
+prismaui::ElementPtr build_dock_workspace(AppState& st, DocumentTab* cur,
+                                          const widgets::ThemePalette& pal,
                                           prismaui::Window& win);
 
 } // namespace prisma::desktop::dock

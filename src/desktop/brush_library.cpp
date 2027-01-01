@@ -1231,7 +1231,7 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
 }
 
 std::filesystem::path default_brush_library_path() {
-    return studio_store_path();
+    return app_store_path();
 }
 
 bool load_tip_mask_from_png_file(const std::string& png_path, prisma::TipMask& out_tip) {

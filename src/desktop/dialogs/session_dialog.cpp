@@ -10,8 +10,8 @@ using namespace prismaui;
 using namespace prisma::desktop::widgets;
 using namespace prisma::net;
 
-void build_session_dialog(Div& card, StudioAppState& st, DocumentTab*,
-                          const StudioPalette& pal, Window& win,
+void build_session_dialog(Div& card, AppState& st, DocumentTab*,
+                          const ThemePalette& pal, Window& win,
                           const std::function<void()>& dismiss) {
     auto& dlg = st.dialogs;
     auto& sm = st.session_mgr;

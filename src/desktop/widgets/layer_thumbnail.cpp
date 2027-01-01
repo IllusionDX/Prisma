@@ -11,7 +11,7 @@ ElementPtr layer_thumbnail(
     float height_px,
     bool active_border,
     bool show_disabled_x,
-    const StudioPalette& pal) {
+    const ThemePalette& pal) {
     return canvas(nullptr, [tex, active_border, show_disabled_x, pal](Rect b, Scene& sc, PaintContext&) {
         if (b.w <= 2.0f || b.h <= 2.0f) return;
 

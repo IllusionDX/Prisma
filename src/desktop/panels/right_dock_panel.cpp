@@ -90,8 +90,8 @@ void execute_layer_drop(prisma::Document& doc, int from, int target_idx, int zon
 
 } // namespace
 
-ElementPtr build_navigator_panel(StudioAppState&, DocumentTab* cur,
-                                 const StudioPalette& pal, Window& win) {
+ElementPtr build_navigator_panel(AppState&, DocumentTab* cur,
+                                 const ThemePalette& pal, Window& win) {
     auto nav_btn = [&](const char* id, const char* lbl, bool active, std::function<void(Window&)> fn) {
         return div().id(id).px(5.5f).h(20).rounded(2.0f)
             .flex().flex_row().items_center().justify_center()
@@ -177,8 +177,8 @@ ElementPtr build_navigator_panel(StudioAppState&, DocumentTab* cur,
     return std::move(nav).into_any();
 }
 
-ElementPtr build_color_panel(StudioAppState& st, DocumentTab*,
-                             const StudioPalette& pal, Window& win) {
+ElementPtr build_color_panel(AppState& st, DocumentTab*,
+                             const ThemePalette& pal, Window& win) {
     auto nav_btn = [&](const char* id, const char* lbl, bool active, std::function<void(Window&)> fn) {
         return div().id(id).px(5.5f).h(20).rounded(2.0f)
             .flex().flex_row().items_center().justify_center()
@@ -339,8 +339,8 @@ ElementPtr build_color_panel(StudioAppState& st, DocumentTab*,
     return std::move(color_sec).into_any();
 }
 
-ElementPtr build_layers_panel(StudioAppState& st, DocumentTab* cur,
-                              const StudioPalette& pal, Window& win) {
+ElementPtr build_layers_panel(AppState& st, DocumentTab* cur,
+                              const ThemePalette& pal, Window& win) {
     // Layers Tree (3-zone folder DnD, inline double-click rename, Shift+Click mask, right-click menu)
     auto layer_sec = div().flex().flex_col().flex_1().size_full().bg(pal.bg_panel).overflow_hidden();
     const int act_idx = cur ? cur->doc.activeIndex() : -1;
@@ -584,7 +584,7 @@ ElementPtr build_layers_panel(StudioAppState& st, DocumentTab* cur,
                         st.dialogs.corr_layer_index = i;
                         st.dialogs.corr_params = cur->doc.layerCorrectionParams(i);
                         st.dialogs.corr_orig_params = st.dialogs.corr_params;
-                        st.dialogs.active = StudioModalKind::CorrectionLayer;
+                        st.dialogs.active = ModalKind::CorrectionLayer;
                     });
                 if (!adj_svg.empty()) adj_btn.child(svg_string("ico-ladj", adj_svg).size(13).tint(pal.accent));
                 left_grp.child(std::move(adj_btn));
@@ -676,8 +676,8 @@ ElementPtr build_layers_panel(StudioAppState& st, DocumentTab* cur,
     return std::move(layer_sec).into_any();
 }
 
-ElementPtr build_right_dock_panel(StudioAppState& st, DocumentTab* cur,
-                                  const StudioPalette& pal, Window& win) {
+ElementPtr build_right_dock_panel(AppState& st, DocumentTab* cur,
+                                  const ThemePalette& pal, Window& win) {
     return div().flex().flex_col().w(st.right_width).h_full().bg(pal.bg_panel).overflow_hidden()
         .child(build_navigator_panel(st, cur, pal, win))
         .child(build_color_panel(st, cur, pal, win))
@@ -685,8 +685,8 @@ ElementPtr build_right_dock_panel(StudioAppState& st, DocumentTab* cur,
         .into_any();
 }
 
-ElementPtr build_blend_mode_dropdown(StudioAppState& st, DocumentTab* cur,
-                                     const StudioPalette& pal, Window& win) {
+ElementPtr build_blend_mode_dropdown(AppState& st, DocumentTab* cur,
+                                     const ThemePalette& pal, Window& win) {
     if (!st.blend_dropdown_open || !cur || cur->doc.activeIndex() < 0) return nullptr;
     const int act_idx = cur->doc.activeIndex();
     const prisma::BlendMode cur_mode = cur->doc.layers()[act_idx].blend;
@@ -735,8 +735,8 @@ ElementPtr build_blend_mode_dropdown(StudioAppState& st, DocumentTab* cur,
     ).into_any();
 }
 
-ElementPtr build_layer_context_menu(StudioAppState& st, DocumentTab* cur,
-                                    const StudioPalette& pal, Window& win) {
+ElementPtr build_layer_context_menu(AppState& st, DocumentTab* cur,
+                                    const ThemePalette& pal, Window& win) {
     if (st.layer_ctx_index < 0 || !cur || st.layer_ctx_index >= cur->doc.count()) return nullptr;
     const int idx = st.layer_ctx_index;
     const auto& layer = cur->doc.layers()[static_cast<size_t>(idx)];

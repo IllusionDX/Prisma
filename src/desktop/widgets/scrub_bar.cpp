@@ -5,7 +5,7 @@ namespace prisma::desktop::widgets {
 using namespace prismaui;
 using namespace detail;
 
-ElementPtr scrub_bar(const ScrubBarProps& props, const StudioPalette& pal) {
+ElementPtr scrub_bar(const ScrubBarProps& props, const ThemePalette& pal) {
     const uint64_t hid = element_id(props.id);
     const std::string val_text = format_scrub_value(props.value, props.decimals, props.suffix);
     const float span = std::max(1e-5f, props.max_value - props.min_value);

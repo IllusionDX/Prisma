@@ -52,8 +52,8 @@ bool compute_visible_rotated_local_rect(const DocumentTab& tab, float vw, float 
 
 } // namespace
 
-ElementPtr build_canvas_column(StudioAppState& st, DocumentTab* cur,
-                               const StudioPalette& pal, Window& win) {
+ElementPtr build_canvas_column(AppState& st, DocumentTab* cur,
+                               const ThemePalette& pal, Window& win) {
     // 28px Document Tab Strip (hidden when zero tabs are open)
     auto tab_bar = div().flex().flex_row().w_full().h(28).px(4.0f).gap(2.0f).items_center()
         .bg(pal.bg_recessed).border_b(1.0f, pal.border_hairline);

@@ -6,7 +6,7 @@ namespace prisma::desktop::widgets {
 
 using namespace prismaui;
 
-ElementPtr navigator_preview(const NavigatorProps& props, const StudioPalette& pal) {
+ElementPtr navigator_preview(const NavigatorProps& props, const ThemePalette& pal) {
     const uint64_t hid = element_id(props.id);
 
     auto compute_preview_rect = [](Rect b, int dw, int dh, float& out_scale) -> Rect {

@@ -29,8 +29,8 @@ static constexpr std::string_view kCloseSvg =
 
 } // namespace
 
-ElementPtr build_titlebar_panel(StudioAppState& st, DocumentTab* cur,
-                                const StudioPalette& pal, Window& win) {
+ElementPtr build_titlebar_panel(AppState& st, DocumentTab* cur,
+                                const ThemePalette& pal, Window& win) {
     const bool win_focused = win.is_window_focused();
     const bool is_max = win.is_maximized();
     const Color caption_col = win_focused ? pal.text : pal.text_dim;
@@ -105,7 +105,7 @@ ElementPtr build_titlebar_panel(StudioAppState& st, DocumentTab* cur,
                         .hover_bg(live ? pal.bg_selected : pal.bg_hover)
                         .on_click([&st](ClickEvent&, Window& w) {
                             st.dialogs.session_error_msg.clear();
-                            st.dialogs.active = StudioModalKind::Session;
+                            st.dialogs.active = ModalKind::Session;
                             w.notify();
                         });
                     if (live) {
@@ -147,8 +147,8 @@ ElementPtr build_titlebar_panel(StudioAppState& st, DocumentTab* cur,
         .into_any();
 }
 
-ElementPtr build_status_bar(StudioAppState& st, DocumentTab* cur,
-                            const StudioPalette& pal, Window& win) {
+ElementPtr build_status_bar(AppState& st, DocumentTab* cur,
+                            const ThemePalette& pal, Window& win) {
     auto sep = [&]() { return div().w(1).h(11).bg(pal.border_hairline); };
 
     std::string doc_info = "No Document";
@@ -234,7 +234,7 @@ ElementPtr build_status_bar(StudioAppState& st, DocumentTab* cur,
         .into_any();
 }
 
-ElementPtr build_menu_dropdown(StudioAppState& st, const StudioPalette& pal, Window& win) {
+ElementPtr build_menu_dropdown(AppState& st, const ThemePalette& pal, Window& win) {
     if (st.open_menu < 0) return nullptr;
 
     DocumentTab* cur = st.current_tab();

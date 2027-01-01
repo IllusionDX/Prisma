@@ -15,32 +15,32 @@ struct ModalActions {
 };
 
 // Shared modal chrome helpers (pass drag_dlg + win to make the dialog titlebar draggable)
-prismaui::Div modal_header(const char* title, const widgets::StudioPalette& pal,
+prismaui::Div modal_header(const char* title, const widgets::ThemePalette& pal,
                            const std::function<void()>& dismiss,
-                           StudioDialogState* drag_dlg = nullptr,
+                           DialogState* drag_dlg = nullptr,
                            prismaui::Window* drag_win = nullptr,
                            float modal_w = 0.0f);
 prismaui::Div modal_action_btn(const char* id, const char* label, bool primary,
-                               const widgets::StudioPalette& pal,
+                               const widgets::ThemePalette& pal,
                                std::function<void(prismaui::Window&)> fn);
 
 // Individual dialog body builders
-void build_document_dialog(prismaui::Div& card, StudioAppState& st, DocumentTab* cur,
-                           const widgets::StudioPalette& pal, prismaui::Window& win,
+void build_document_dialog(prismaui::Div& card, AppState& st, DocumentTab* cur,
+                           const widgets::ThemePalette& pal, prismaui::Window& win,
                            const std::function<void()>& dismiss, const ModalActions& actions);
-void build_filter_dialog(prismaui::Div& card, StudioAppState& st, DocumentTab* cur,
-                         const widgets::StudioPalette& pal, prismaui::Window& win,
+void build_filter_dialog(prismaui::Div& card, AppState& st, DocumentTab* cur,
+                         const widgets::ThemePalette& pal, prismaui::Window& win,
                          const std::function<void()>& dismiss);
-void build_brush_detail_dialog(prismaui::Div& card, StudioAppState& st,
-                               const widgets::StudioPalette& pal, prismaui::Window& win,
+void build_brush_detail_dialog(prismaui::Div& card, AppState& st,
+                               const widgets::ThemePalette& pal, prismaui::Window& win,
                                const std::function<void()>& dismiss);
-void build_session_dialog(prismaui::Div& card, StudioAppState& st, DocumentTab* cur,
-                          const widgets::StudioPalette& pal, prismaui::Window& win,
+void build_session_dialog(prismaui::Div& card, AppState& st, DocumentTab* cur,
+                          const widgets::ThemePalette& pal, prismaui::Window& win,
                           const std::function<void()>& dismiss);
 
 // Top-level modal dispatcher (returns nullptr when no modal is open)
-prismaui::ElementPtr build_active_modal(StudioAppState& st, DocumentTab* cur,
-                                        const widgets::StudioPalette& pal,
+prismaui::ElementPtr build_active_modal(AppState& st, DocumentTab* cur,
+                                        const widgets::ThemePalette& pal,
                                         prismaui::Window& win,
                                         const ModalActions& actions);
 

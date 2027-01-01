@@ -88,7 +88,7 @@ ElementPtr color_wheel(
     float val,
     float height_px,
     ColorWheelCache& cache,
-    const StudioPalette& pal,
+    const ThemePalette& pal,
     std::function<void(float new_h_deg, float new_s, float new_v)> on_change) {
     const uint64_t hid = element_id(id);
 

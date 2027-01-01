@@ -10,7 +10,7 @@
 
 namespace prisma::desktop {
 
-struct StudioActionSpec {
+struct ActionSpec {
     const char* id;
     const char* category;
     const char* display_name;
@@ -18,8 +18,8 @@ struct StudioActionSpec {
 };
 
 // Complete canonical studio command table (64 actions covering all 56+ shortcuts & menu operations).
-inline const std::vector<StudioActionSpec>& studio_action_specs() {
-    static const std::vector<StudioActionSpec> kSpecs = {
+inline const std::vector<ActionSpec>& studio_action_specs() {
+    static const std::vector<ActionSpec> kSpecs = {
         // File & Tabs
         {"file::new_dialog",           "File",   "New Document...",                 "secondary-n"},
         {"file::open",                 "File",   "Open...",                         "secondary-o"},

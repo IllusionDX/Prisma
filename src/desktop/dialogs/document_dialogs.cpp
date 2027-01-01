@@ -60,8 +60,8 @@ prisma::Curve make_preset_curve(int kind) {
 
 } // namespace
 
-void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
-                           const StudioPalette& pal, Window& win,
+void build_document_dialog(Div& card, AppState& st, DocumentTab* cur,
+                           const ThemePalette& pal, Window& win,
                            const std::function<void()>& dismiss, const ModalActions& actions) {
     auto& dlg = st.dialogs;
     auto chip = [&](const char* id, const char* label, bool active, std::function<void(Window&)> fn) {
@@ -83,7 +83,7 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
         return row;
     };
 
-    if (dlg.active == StudioModalKind::NewDocument) {
+    if (dlg.active == ModalKind::NewDocument) {
         card.child(modal_header("New Canvas", pal, dismiss));
         auto body = div().flex().flex_col().w_full().p(12.0f).gap(8.0f);
 
@@ -215,11 +215,11 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                         static_cast<prisma::ChannelDepth>(std::clamp(dlg.new_depth, 0, 3))
                     };
                     st.create_new_document(dlg.new_width, dlg.new_height, static_cast<double>(dlg.new_dpi), bg, fmt);
-                    dlg.active = StudioModalKind::None;
+                    dlg.active = ModalKind::None;
                     w.notify();
                 }))
         );
-    } else if (dlg.active == StudioModalKind::CanvasSize && cur) {
+    } else if (dlg.active == ModalKind::CanvasSize && cur) {
         card.child(modal_header("Change Canvas Size", pal, dismiss));
         auto body = div().flex().flex_col().w_full().p(12.0f).gap(8.0f);
         const float doc_dpi = static_cast<float>(cur->doc.dpi());
@@ -338,12 +338,12 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                                 cur->needs_full_upload = true; cur->pan_initialized = false; cur->mark_all_thumbs_dirty();
                                 st.status_message = "Resized canvas to " + std::to_string(dlg.canvas_w) + "x" + std::to_string(dlg.canvas_h);
                             }
-                            dlg.active = StudioModalKind::None;
+                            dlg.active = ModalKind::None;
                             w.notify();
                         }))
                 )
         );
-    } else if (dlg.active == StudioModalKind::ImageResolution && cur) {
+    } else if (dlg.active == ModalKind::ImageResolution && cur) {
         card.child(modal_header("Change Image Resolution", pal, dismiss));
         auto body = div().flex().flex_col().w_full().p(12.0f).gap(8.0f);
 
@@ -438,11 +438,11 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                         cur->needs_full_upload = true; cur->pan_initialized = false; cur->mark_all_thumbs_dirty();
                         st.status_message = "Resized image to " + std::to_string(dlg.img_w) + "x" + std::to_string(dlg.img_h);
                     }
-                    dlg.active = StudioModalKind::None;
+                    dlg.active = ModalKind::None;
                     w.notify();
                 }))
         );
-    } else if (dlg.active == StudioModalKind::ExportOptions && cur) {
+    } else if (dlg.active == ModalKind::ExportOptions && cur) {
         card.child(modal_header("Export Options", pal, dismiss));
         auto body = div().flex().flex_col().w_full().p(12.0f).gap(8.0f);
         auto& eo = st.settings.export_opts;
@@ -576,12 +576,12 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                 .child(modal_action_btn("exp-cancel", "Cancel", false, pal, [dismiss](Window&) { dismiss(); }))
                 .child(modal_action_btn("exp-go", "Export...", true, pal, [&dlg, &eo, on_settings = actions.on_settings_changed, on_export = actions.on_export_now](Window& w) {
                     if (eo.remember_options && on_settings) on_settings();
-                    dlg.active = StudioModalKind::None;
+                    dlg.active = ModalKind::None;
                     if (on_export) on_export();
                     w.notify();
                 }))
         );
-    } else if (dlg.active == StudioModalKind::Preferences) {
+    } else if (dlg.active == ModalKind::Preferences) {
         if (!dlg.pref_backup_valid) {
             dlg.pref_backup = st.settings;
             dlg.pref_backup_valid = true;
@@ -833,7 +833,7 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                 .bg(pal.bg_chrome).border_t(1.0f, pal.border_hairline)
                 .child(modal_action_btn("pref-restore", "Restore Defaults", false, pal, [&](Window& w) {
                     std::vector<std::string> keep_rec = s.recent_files;
-                    s = StudioSettings{};
+                    s = AppSettings{};
                     s.recent_files = std::move(keep_rec);
                     st.dark_theme = s.dark_theme;
                     st.left_width = s.left_width;
@@ -858,12 +858,12 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                             apply_studio_key_bindings(w, st.settings.key_bindings);
                             st.apply_performance_settings_all_tabs();
                             if (on_settings) on_settings();
-                            dlg.active = StudioModalKind::None;
+                            dlg.active = ModalKind::None;
                             w.notify();
                         }))
                 )
         );
-    } else if (dlg.active == StudioModalKind::UnsavedChanges) {
+    } else if (dlg.active == ModalKind::UnsavedChanges) {
         card.child(modal_header("Unsaved Changes", pal, dismiss));
         auto body = div().flex().flex_col().w_full().p(12.0f).gap(6.0f)
             .child(text("Save changes to \"" + dlg.pending_close_title + "\" before closing?").size(12.0f).color(pal.text))
@@ -875,13 +875,13 @@ void build_document_dialog(Div& card, StudioAppState& st, DocumentTab* cur,
                 .child(modal_action_btn("uns-cancel", "Cancel", false, pal, [dismiss](Window&) { dismiss(); }))
                 .child(modal_action_btn("uns-nosave", "Don't Save", false, pal, [&st, &dlg, on_confirm = actions.on_confirm_close_tab](Window& w) {
                     int idx = dlg.pending_close_tab;
-                    dlg.active = StudioModalKind::None;
+                    dlg.active = ModalKind::None;
                     if (on_confirm) on_confirm(idx, false);
                     if (!st.allow_immediate_quit) w.notify();
                 }))
                 .child(modal_action_btn("uns-save", "Save & Close", true, pal, [&st, &dlg, on_confirm = actions.on_confirm_close_tab](Window& w) {
                     int idx = dlg.pending_close_tab;
-                    dlg.active = StudioModalKind::None;
+                    dlg.active = ModalKind::None;
                     if (on_confirm) on_confirm(idx, true);
                     if (!st.allow_immediate_quit) w.notify();
                 }))

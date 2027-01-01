@@ -30,7 +30,7 @@ struct TextBoxState {
 
 } // namespace
 
-ElementPtr text_input_box(const TextInputProps& props, const StudioPalette& pal, Window& win) {
+ElementPtr text_input_box(const TextInputProps& props, const ThemePalette& pal, Window& win) {
     auto& st = win.use_state<TextBoxState>("tbox::" + props.id);
     st.ensure(win);
 

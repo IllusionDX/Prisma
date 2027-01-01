@@ -40,7 +40,7 @@ inline prismaui::Color lerp_color(prismaui::Color a, prismaui::Color b, float t)
 }
 
 inline void paint_checkerboard(prismaui::Scene& sc, prismaui::Rect r, float cell,
-                               const StudioPalette& pal) {
+                               const ThemePalette& pal) {
     sc.paint_checkerboard(r, cell, pal.checker_a, pal.checker_b);
 }
 

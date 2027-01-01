@@ -7,7 +7,7 @@ using namespace prismaui;
 ElementPtr antialias_strip(
     std::string id,
     int level,
-    const StudioPalette& pal,
+    const ThemePalette& pal,
     std::function<void(int)> on_change) {
     auto strip = div().id(id).flex().flex_row().w_full().h(22.0f)
         .rounded(2.0f).bg(pal.bg_recessed).border_1(pal.border_hairline)

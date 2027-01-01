@@ -43,7 +43,7 @@ struct PanelHasher {
     }
 };
 
-uint64_t fingerprint_panel(std::string_view pid, StudioAppState& st, DocumentTab* cur, Window& win) {
+uint64_t fingerprint_panel(std::string_view pid, AppState& st, DocumentTab* cur, Window& win) {
     PanelHasher fh;
     fh.b(st.dark_theme);
     fh.u64(win.gpu().device_epoch());
@@ -169,7 +169,7 @@ class CachedPanelView final : public RetainedView {
 public:
     explicit CachedPanelView(std::string pid) : pid_(std::move(pid)) {}
 
-    void sync_context(StudioAppState* st, DocumentTab* cur, const StudioPalette& pal, uint64_t fp) {
+    void sync_context(AppState* st, DocumentTab* cur, const ThemePalette& pal, uint64_t fp) {
         st_ = st;
         cur_ = cur;
         pal_ = pal;
@@ -193,9 +193,9 @@ public:
 
 private:
     std::string pid_;
-    StudioAppState* st_ = nullptr;
+    AppState* st_ = nullptr;
     DocumentTab* cur_ = nullptr;
-    StudioPalette pal_{};
+    ThemePalette pal_{};
     uint64_t last_fp_ = 0;
     bool has_fp_ = false;
 };
@@ -226,8 +226,8 @@ const char* relation_label(DockDropRelation r) {
     return "";
 }
 
-ElementPtr build_panel_body(std::string_view pid, StudioAppState& st, DocumentTab* cur,
-                            const StudioPalette& pal, Window& win) {
+ElementPtr build_panel_body(std::string_view pid, AppState& st, DocumentTab* cur,
+                            const ThemePalette& pal, Window& win) {
     if (pid == panel_id::kCanvas)    return panels::build_canvas_column(st, cur, pal, win);
     if (pid == panel_id::kNavigator) return panels::build_navigator_panel(st, cur, pal, win);
 
@@ -251,7 +251,7 @@ ElementPtr build_panel_body(std::string_view pid, StudioAppState& st, DocumentTa
     return div().flex_1().bg(pal.bg_panel).into_any();
 }
 
-std::string panel_display_title(const DockLayoutModel& model, const StudioAppState& st,
+std::string panel_display_title(const DockLayoutModel& model, const AppState& st,
                                 const DocumentTab* cur, std::string_view pid) {
     if (pid == panel_id::kToolProperty) {
         if (cur && cur->doc.isTransformActive()) return "Free Transform";
@@ -270,7 +270,7 @@ std::string panel_display_title(const DockLayoutModel& model, const StudioAppSta
     return std::string(pid);
 }
 
-void commit_panel_drop(StudioAppState& st, Window& win) {
+void commit_panel_drop(AppState& st, Window& win) {
     auto& ui = st.dock_ui;
     const std::string pid = ui.drag_panel_id;
     const bool was_active = ui.drag_active;
@@ -303,7 +303,7 @@ void commit_panel_drop(StudioAppState& st, Window& win) {
     win.notify();
 }
 
-void handle_tab_drag_pointer(StudioAppState& st, Window& win, uint64_t capture_id,
+void handle_tab_drag_pointer(AppState& st, Window& win, uint64_t capture_id,
                              const std::string& pid, bool from_floating,
                              float panel_w, float panel_h, PointerEvent& ev) {
     auto& ui = st.dock_ui;
@@ -387,8 +387,8 @@ void handle_tab_drag_pointer(StudioAppState& st, Window& win, uint64_t capture_i
     }
 }
 
-ElementPtr build_dock_frame(const DockNode& group, StudioAppState& st, DocumentTab* cur,
-                            const StudioPalette& pal, Window& win,
+ElementPtr build_dock_frame(const DockNode& group, AppState& st, DocumentTab* cur,
+                            const ThemePalette& pal, Window& win,
                             bool parent_horizontal, bool is_fill, std::optional<float> fixed_sz, float min_sz) {
     const std::string active_id = group.active_panel_id();
     const std::string anchor = group.anchor_id();
@@ -458,7 +458,7 @@ ElementPtr build_dock_frame(const DockNode& group, StudioAppState& st, DocumentT
             .flex().flex_row().items_center().justify_center()
             .hover_bg(pal.bg_hover).cursor_pointer()
             .on_click([&st](ClickEvent&, Window& w) {
-                st.dialogs.active = StudioModalKind::SubToolDetail;
+                st.dialogs.active = ModalKind::SubToolDetail;
                 w.notify();
             });
         if (!wrench_svg.empty()) detail_btn.child(svg_string("ico-wrench", wrench_svg).size(11.5f).tint(pal.text_muted));
@@ -521,8 +521,8 @@ ElementPtr build_dock_frame(const DockNode& group, StudioAppState& st, DocumentT
 
 ElementPtr build_dock_node(const DockNode& node, const std::vector<int>& path,
                            bool parent_horizontal,
-                           StudioAppState& st, DocumentTab* cur,
-                           const StudioPalette& pal, Window& win) {
+                           AppState& st, DocumentTab* cur,
+                           const ThemePalette& pal, Window& win) {
     if (node.kind == DockNode::Kind::Group) {
         return build_dock_frame(node, st, cur, pal, win, parent_horizontal, node.fill, node.size, node.min_size);
     }
@@ -735,8 +735,8 @@ DropTargetResult resolve_dock_drop_target(const DockInteractionState& ui,
     return res;
 }
 
-ElementPtr build_dock_workspace(StudioAppState& st, DocumentTab* cur,
-                                const StudioPalette& pal, Window& win) {
+ElementPtr build_dock_workspace(AppState& st, DocumentTab* cur,
+                                const ThemePalette& pal, Window& win) {
     auto root_el = div().flex().flex_row().flex_1().w_full().overflow_hidden()
         .on_layout([&st](Rect b, float) {
             st.dock_ui.workspace_rect = b;
