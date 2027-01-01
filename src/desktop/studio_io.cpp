@@ -1070,15 +1070,24 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
             out.texture.level.resize(static_cast<size_t>(img.width) * static_cast<size_t>(img.height));
             // A material layer keeps a monochrome pattern in its alpha with a flat colour (the
             // paper grain of a .sut material is stored that way); a picture-like texture carries
-            // it in the colour itself and stays opaque. Take whichever varies.
+            // it in the colour itself and stays opaque. Check colour variance over non-transparent
+            // pixels only so transparent padding texels (e.g. alpha=0, RGB=white) do not mask
+            // an alpha-channel grain texture.
             uint8_t lumaLo = 255u, lumaHi = 0u;
+            uint8_t alphaLo = 255u, alphaHi = 0u;
             for (int i = 0; i < img.width * img.height; ++i) {
                 const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
+                if (img.alpha) {
+                    const uint8_t a = p[3];
+                    alphaLo = std::min(alphaLo, a);
+                    alphaHi = std::max(alphaHi, a);
+                    if (a == 0u) continue;
+                }
                 const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);
                 lumaLo = std::min(lumaLo, luma);
                 lumaHi = std::max(lumaHi, luma);
             }
-            const bool alphaPattern = img.alpha && lumaHi == lumaLo;
+            const bool alphaPattern = img.alpha && alphaHi != alphaLo && lumaHi <= lumaLo;
             for (int i = 0; i < img.width * img.height; ++i) {
                 const uint8_t* p = img.samples.data() + static_cast<size_t>(i) * ch;
                 const uint8_t luma = static_cast<uint8_t>((77u * p[0] + 150u * p[1] + 29u * p[2]) >> 8);

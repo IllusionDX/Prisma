@@ -186,11 +186,10 @@ struct DabTexture {
     }
 
     // The pattern the dab reads at a pixel, in Q15, with the brightness/contrast remap and
-    // the density scaling the original applies before the mode's arithmetic.
-    int patternQ15(float x, float y, float dabX, float dabY, int densityQ) const {
-        const float sx = applyPerPlot ? (x - dabX) : x;
-        const float sy = applyPerPlot ? (y - dabY) : y;
-        float pat = mask->at(sx, sy, scale, angle);
+    // the density scaling applied before the mode's arithmetic. The pattern stays anchored
+    // to the canvas coordinates rather than shifting with each dab's centre.
+    int patternQ15(float x, float y, float /*dabX*/, float /*dabY*/, int densityQ) const {
+        float pat = mask->at(x, y, scale, angle);
         pat = pat < 0.0f ? 0.0f : (pat > 1.0f ? 1.0f : pat);
         int f = int(pat * 32768.0f + 0.5f);
         if (remapOn) {

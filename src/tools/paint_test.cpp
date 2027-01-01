@@ -2440,6 +2440,77 @@ int main() {
         check(built >= 200, "dabs build up to full alpha at half flow");
     }
 
+    // ---- blendTipsByDarken uses max accumulation and skips adjustDensityByGap ----
+    {
+        Document doc;
+        doc.reset(64, 64);
+        Painter p;
+        p.brush.size = 30.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.flow = 0.5f;
+        p.brush.opacity = 1.0f;
+        p.brush.spacing = 0.05f;
+        p.brush.adjustDensityByGap = true;
+        p.brush.blendTipsByDarken = true;
+        p.begin(doc, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.move(44.0f, 32.0f, 1.0f, 10.0f);
+        p.move(20.0f, 32.0f, 1.0f, 20.0f);
+        p.end();
+        doc.recomposite();
+        const int dark = alphaAt(doc, 32, 32);
+        check(dark >= 120 && dark <= 135, "blendTipsByDarken caps at flow and skips interval scaling");
+    }
+
+    // ---- texture modulates flow-scaled coverage (cov * flow) ----
+    {
+        const auto dabWithOutline = [](uint8_t texLevel) {
+            Document doc;
+            doc.reset(64, 64);
+            Painter p;
+            p.brush.size = 30.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.flow = 0.5f;
+            p.brush.opacity = 1.0f;
+            p.brush.texture.width = 4;
+            p.brush.texture.height = 4;
+            p.brush.texture.level.assign(16, texLevel);
+            p.brush.textureScale = 1.0f;
+            p.brush.textureDepth = 0.65f;
+            p.brush.textureMode = TextureBlendMode::Outline;
+            p.begin(doc, 32.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.end();
+            doc.recomposite();
+            return alphaAt(doc, 32, 32);
+        };
+        const int clear = dabWithOutline(0);     // 0.5 * 1.65 = 0.825 -> ~210
+        const int full = dabWithOutline(255);    // 0.5 * 1.65 - 0.65 = 0.175 -> ~45
+        std::printf("     outline flow-scaled dab: clear %d full %d\n", clear, full);
+        check(clear >= 200 && clear <= 218, "outline at clear texel boosts cov * flow");
+        check(full >= 38 && full <= 52, "outline at full texel cuts cov * flow in the core");
+    }
+
+    // ---- wide flat AA ellipse uses banded outer/inner quadratics ----
+    {
+        Document doc;
+        doc.reset(64, 64);
+        Painter p;
+        p.brush.size = 40.0f;       // radius 20
+        p.brush.hardness = 1.0f;
+        p.brush.antialias = 1;      // band 1.5
+        p.brush.thickness = 0.4f;   // minor 8.0 -> w*0.5+2 = 2.75 <= 8.0 (ellipse path)
+        p.brush.flow = 1.0f;
+        p.brush.opacity = 1.0f;
+        p.begin(doc, 32.5f, 32.5f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.end();
+        doc.recomposite();
+        const int centre = alphaAt(doc, 32, 32);
+        const int along = alphaAt(doc, 46, 32);   // inside major axis (R=20)
+        const int across = alphaAt(doc, 32, 42);  // outside minor axis (B=8)
+        std::printf("     aa ellipse: centre %d along %d across %d\n", centre, along, across);
+        check(centre == 255 && along == 255 && across == 0,
+              "wide AA ellipse fills inside the banded axes and stops outside");
+    }
+
     // ---- a flat narrow dab falls to the quad stamp ----
     //
     // When the rim band does not fit the narrow axis the dab stops being an ellipse: it is

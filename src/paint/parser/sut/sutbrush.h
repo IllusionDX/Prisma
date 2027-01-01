@@ -28,7 +28,18 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     b.hardness = in.hardness;
     b.opacity = in.opacity;
     b.flow = in.flow;
-    b.spacing = in.spacing;
+    // Automatic interval modes (1..3) derive spacing from hardness and thickness, with
+    // full hardness when a bitmap tip is present; mode 0 uses the explicit interval.
+    const float clampedThickness = std::clamp(in.thickness, 0.01f, 1.0f);
+    if (in.intervalType == 1 || in.intervalType == 2 || in.intervalType == 3) {
+        const float k = in.intervalType == 1 ? 0.12f : (in.intervalType == 3 ? 0.04f : 0.08f);
+        const float h = in.tipPng.empty() ? std::clamp(in.hardness, 0.0f, 1.0f) : 1.0f;
+        float autoSpacing = k * (3.5f - std::max(h, 0.2f) * 2.5f);
+        if (clampedThickness < 1.0f) autoSpacing *= clampedThickness;
+        b.spacing = std::clamp(autoSpacing, 0.01f, 1.0f);
+    } else {
+        b.spacing = in.spacing;
+    }
     b.antialias = antialiasLevel(in.antialias);
     b.angle = in.angle;
 

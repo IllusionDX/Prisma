@@ -186,6 +186,9 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
                    ? false
                    : ((brush.accumulation == StrokeAccumulation::BuildUp && !opaqueNormalInk) ||
                       needsLivePerDab);
+    // Tips blended by darken keep the strongest coverage a pixel got: the stroke gathers
+    // in its mask, where the stamps already keep the maximum, and commits once.
+    if (brush.blendTipsByDarken && !needsLivePerDab) buildUp_ = false;
     // A wet stroke carries its colour pixel by pixel in the mix plane; a stroke without
     // mixing keeps one colour.
     mixPlaneActive_ = buildUp_ && brush.colorMixing && !erase_;
@@ -625,8 +628,8 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     const float p = std::clamp(pressure, 0.0f, 1.0f);
     float radius = radiusFor(p);
     // A soft brush widens its radius by 1.5 - hardness / 2 (its profile falls off inside
-    // the size the panel shows).
-    const bool soft = brush.hardness < 0.99999999f;
+    // the size the panel shows); a bitmap tip ignores hardness.
+    const bool soft = !tip.valid() && brush.hardness < 0.99999999f;
     if (soft) radius *= 1.5f - 0.5f * std::clamp(brush.hardness, 0.0f, 1.0f);
     // The visible width, which is what the taper continues from at the lift.
     lastRadius_ = radius;
@@ -643,7 +646,9 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
         flow *= startEnvelope();
     // Adjust by interval: below a third of a radius the dab's flow follows the interval
     // (three times the spacing fraction) and the flattening widens it back by the aspect.
-    if (brush.adjustDensityByGap) {
+    // Adjust by interval: scales flow down below a third of a radius and compensates for
+    // flattening; skipped when tips are blended by darken.
+    if (brush.adjustDensityByGap && !brush.blendTipsByDarken) {
         if (brush.spacing < 0.33f) flow *= brush.spacing * 3.0f;
         const float thickness = std::clamp(brush.thickness, 0.05f, 1.0f);
         if (thickness < 1.0f) flow /= thickness;
@@ -1038,11 +1043,15 @@ void Painter::stampShape(const Dab &dab) {
         if (antiOverflowActive_)
             dabMask_.clipToRegion(antiOverflowAllowed_);
         const float deposit = effective.flow;
-        effective.flow = 1.0f;
+        // A textured dab hands its flow to the stamp: the pattern reads the coverage already
+        // scaled by it, so the deposit must not be applied a second time.
+        const bool textured = brush.texture.valid() && brush.textureDepth > 0.0f &&
+                              effective.textureDepth > 0.0f;
+        effective.flow = textured ? deposit : 1.0f;
         const IntRect r = engine_->dab(effective);
         if (r.empty()) return;
         if (mixPlaneActive_) wetMixPlane(r, dabColor);
-        if (accumulateDeposit(r, deposit)) {
+        if (accumulateDeposit(r, textured ? 1.0f : deposit)) {
             target_->markDirty(r.x0, r.y0, r.x1, r.y1);
             if (mixPlaneActive_)
                 target_->commitLiveColour(target_->activeIndex(), dabMask_, mixPlane_,

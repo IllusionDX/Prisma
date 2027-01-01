@@ -24,7 +24,7 @@ IntRect StrokeMask::stamp(float x, float y, float radius, float hardness, float 
     grid_.include(x0, y0);
     grid_.include(x1 - 1, y1 - 1);
 
-    const float alpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const float flowScale = std::clamp(flow, 0.0f, 1.0f);
     const BrushDab dab = makeBrushDab(radius, hardness, antialias);
 
     // Walked a tile at a time: resolving the tile once and indexing into it
@@ -52,14 +52,15 @@ IntRect StrokeMask::stamp(float x, float y, float radius, float hardness, float 
                     const float dy = py + 0.5f - y;
                     const float cov = dab.coverage(dx * dx + dy * dy);
                     if (cov <= 0.0f) continue;
-                    // The pattern is read where the pixel is, not where the dab is: that is
-                    // what keeps one texture from being a row of identical stamps.
+                    // The texture reads the dab's coverage already scaled by its flow: the
+                    // pattern shapes the deposit accumulated per dab, not the bare shape.
+                    const float rate = cov * flowScale;
                     const float shaped = texture.active()
-                                             ? texture.modulate(cov, float(pxi) + 0.5f,
+                                             ? texture.modulate(rate, float(pxi) + 0.5f,
                                                                 float(py) + 0.5f, x, y)
-                                             : cov;
+                                             : rate;
                     // Max blend: overlapping stamps keep the strongest coverage.
-                    const uint8_t v = (uint8_t)std::clamp(shaped * alpha, 0.0f, 255.0f);
+                    const uint8_t v = (uint8_t)std::clamp(shaped * 255.0f, 0.0f, 255.0f);
                     const size_t o = TileGrid<1>::tileOffset(pxi, py);
                     const uint8_t current = data ? data[o] : 0;
                     if (v > current) {
@@ -106,9 +107,136 @@ IntRect StrokeMask::stampEllipse(float x, float y, float radius, float aspect, f
     grid_.include(x0, y0);
     grid_.include(x1 - 1, y1 - 1);
 
-    const float alpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const float flowScale = std::clamp(flow, 0.0f, 1.0f);
     const BrushDab dab = makeBrushDab(radius, hardness, aa);
     const float invAspect = 1.0f / clampedAspect;
+
+    // For AA ellipses (aa > 0), rasterize using outer and inner ellipse quadratics with
+    // horizontal linear ramps across the rim band, keeping the major axis along (ca, sa)
+    // by substituting s = ca, c = -sa.
+    if (aa > 0.0f) {
+        const double R = double(radius);
+        const double B = double(minor);
+        const double w = double(band);
+        const double s = double(ca);
+        const double c = -double(sa);
+        const double R2 = R * R;
+        const double B2 = B * B;
+        const double ex = B2 * c * c + R2 * s * s;
+        const double ey = B2 * s * s + R2 * c * c;
+        const double h = (R2 - B2) * s * c;
+        const double r2b2 = R2 * B2;
+        const double invEy = 1.0 / ey;
+        const double bm = std::max(0.0, B - w);
+        const double rw = std::max(0.0, R - w);
+        const double bm2 = bm * bm;
+        const double rw2 = rw * rw;
+        const double inEx = bm2 * s * s + rw2 * c * c;
+        const double inH = (rw2 - bm2) * s * c;
+        const double inEy = rw2 * s * s + bm2 * c * c;
+        const double inRR = rw2 * bm2;
+        const double invInEx = inEx != 0.0 ? 1.0 / inEx : 0.0;
+        const double cx = double(x);
+        const double cy = double(y);
+        const double cy0 = cy - 0.5;
+        const double yExtent = std::sqrt(ey);
+        const double yMin = cy0 - yExtent;
+        const double yMax = cy0 + yExtent;
+        const int rowStart = std::max(y0, int(std::floor(yMin)));
+        const int rowEnd = std::min(y1, int(std::ceil(yMax)));
+
+        const auto writePx = [&](int pxi, int py, float cov) {
+            if (cov <= 0.0f) return;
+            if (dab.soft) {
+                const float dx = float(pxi) + 0.5f - x;
+                const float dy = float(py) + 0.5f - y;
+                const float rx = dx * ca + dy * sa;
+                const float ry = (dy * ca - dx * sa) * invAspect;
+                cov *= dab.profileAt(std::sqrt(rx * rx + ry * ry) * dab.invRadius);
+                if (cov <= 0.0f) return;
+            }
+            const float rate = cov * flowScale;
+            const float shaped = texture.active()
+                                     ? texture.modulate(rate, float(pxi) + 0.5f,
+                                                        float(py) + 0.5f, x, y)
+                                     : rate;
+            const uint8_t v = (uint8_t)std::clamp(shaped * 255.0f, 0.0f, 255.0f);
+            if (v == 0) return;
+            const int tx = tileOf(pxi), ty = tileOf(py);
+            TileGrid<1>::Tile *t = grid_.tile(tx, ty);
+            const size_t o = TileGrid<1>::tileOffset(pxi, py);
+            const uint8_t current = t ? (*t)[o] : 0;
+            if (v > current) {
+                if (!t) t = &grid_.ensureTile(tx, ty);
+                (*t)[o] = v;
+            }
+        };
+
+        for (int py = rowStart; py < rowEnd; ++py) {
+            const double dy = double(py) - cy0;
+            const double b1 = dy * h;
+            const double disc = b1 * b1 - (dy * dy * ex - r2b2) * ey;
+            if (disc <= 0.0) continue;
+            const double q = std::sqrt(disc);
+            const double left = cx + 0.5 - (q + b1) * invEy;
+            const double right = cx + 0.4999 - (b1 - q) * invEy;
+            const int xStart = std::max(x0, int(left));
+            const int xEnd = std::min(x1, int(right));
+            if (xStart >= xEnd) continue;
+            const double span = right - left;
+            const double q1 = left + 0.25 * span;
+            const double q3 = left + 0.75 * span;
+            const double b1i = dy * inH;
+            const double din = b1i * b1i - (dy * dy * inEy - inRR) * inEx;
+
+            double li = 0.0, ri = 0.0, scale = 1.0;
+            int xl = x0, xr = x0;
+            if (din > 1.0) {
+                const double qi = std::sqrt(din);
+                li = cx + 0.5 - (qi + b1i) * invInEx;
+                ri = cx + 0.4999 - (b1i - qi) * invInEx;
+                if (q1 > ri) {
+                    li = q1 - (ri - li);
+                    ri = q1;
+                } else if (li > q3) {
+                    ri = q3 + (ri - li);
+                    li = q3;
+                }
+                xl = std::clamp(int(li), x0, x1);
+                xr = std::clamp(int(ri), x0, x1);
+            } else {
+                const double dist = cy > double(py) ? (double(py) - yMin) + 0.5
+                                                    : (yMax - double(py)) - 0.5;
+                const double vAA = dist / w;
+                if (vAA < 0.0) continue;
+                scale = std::min(1.0, vAA);
+                double mid = cx - b1i * invInEx + 0.5;
+                mid = std::clamp(mid, q1, q3);
+                const int xmid = std::clamp(int(mid), x0, x1);
+                li = ri = double(xmid);
+                xl = xr = xmid;
+            }
+
+            int pxi = xStart;
+            const double leftDenom = (li - left) + 1.0;
+            for (; pxi < xl && pxi < xEnd; ++pxi) {
+                const double cov = (double(pxi + 1) - left) * (scale / leftDenom);
+                writePx(pxi, py, float(std::clamp(cov, 0.0, 1.0)));
+            }
+            for (; pxi < xr && pxi < xEnd; ++pxi) {
+                writePx(pxi, py, 1.0f);
+            }
+            const double rightDenom = (right - ri) + 1.0;
+            for (; pxi < xEnd; ++pxi) {
+                const double cov = ((right - double(pxi)) - 1.0) * (scale / rightDenom);
+                writePx(pxi, py, float(std::clamp(cov, 0.0, 1.0)));
+            }
+        }
+
+        rect = {x0, y0, x1, y1};
+        bounds_.merge(rect);
+        return rect;
+    }
 
     for (int ty = tileOf(y0); ty <= tileOf(y1 - 1); ++ty) {
         const int row0 = std::max(y0, ty * kTileSize);
@@ -129,11 +257,12 @@ IntRect StrokeMask::stampEllipse(float x, float y, float radius, float aspect, f
                     const float ry = (dy * ca - dx * sa) * invAspect;
                     const float cov = dab.coverage(rx * rx + ry * ry);
                     if (cov <= 0.0f) continue;
+                    const float rate = cov * flowScale;
                     const float shaped = texture.active()
-                                             ? texture.modulate(cov, float(pxi) + 0.5f,
+                                             ? texture.modulate(rate, float(pxi) + 0.5f,
                                                                 float(py) + 0.5f, x, y)
-                                             : cov;
-                    const uint8_t v = (uint8_t)std::clamp(shaped * alpha, 0.0f, 255.0f);
+                                             : rate;
+                    const uint8_t v = (uint8_t)std::clamp(shaped * 255.0f, 0.0f, 255.0f);
                     const size_t o = TileGrid<1>::tileOffset(pxi, py);
                     const uint8_t current = data ? data[o] : 0;
                     if (v > current) {
@@ -179,7 +308,7 @@ IntRect StrokeMask::stampQuad(float x, float y, float radius, float aspect, floa
     grid_.include(x0, y0);
     grid_.include(x1 - 1, y1 - 1);
 
-    const float alpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const float flowScale = std::clamp(flow, 0.0f, 1.0f);
     const BrushDab dab = makeBrushDab(radius, hardness, 0.0f);
     const float invAspect = 1.0f / aspect;
 
@@ -212,11 +341,12 @@ IntRect StrokeMask::stampQuad(float x, float y, float radius, float aspect, floa
                         cov *= dab.profileAt(std::sqrt(rx * rx + ry * ry) * dab.invRadius);
                         if (cov <= 0.0f) continue;
                     }
+                    const float rate = cov * flowScale;
                     const float shaped = texture.active()
-                                             ? texture.modulate(cov, float(pxi) + 0.5f,
+                                             ? texture.modulate(rate, float(pxi) + 0.5f,
                                                                 float(py) + 0.5f, x, y)
-                                             : cov;
-                    const uint8_t val = (uint8_t)std::clamp(shaped * alpha, 0.0f, 255.0f);
+                                             : rate;
+                    const uint8_t val = (uint8_t)std::clamp(shaped * 255.0f, 0.0f, 255.0f);
                     const size_t o = TileGrid<1>::tileOffset(pxi, py);
                     const uint8_t current = data ? data[o] : 0;
                     if (val > current) {
@@ -240,10 +370,10 @@ IntRect StrokeMask::stampTip(float x, float y, float radius, const uint8_t *alph
     if (!valid() || radius <= 0.0f || flow <= 0.0f || !alpha || tipW <= 1 || tipH <= 1) return rect;
 
     const float clampedAspect = std::clamp(aspect, 0.05f, 1.0f);
-    // The tip's width spans the whole brush; its height follows the tip's own shape * aspect.
-    const float scaleX = (2.0f * radius) / float(tipW);
+    // Scale the tip so its longest dimension spans the brush diameter.
+    const float scaleX = (2.0f * radius) / float(std::max(tipW, tipH));
     const float scaleY = scaleX * clampedAspect;
-    const float halfW = radius;
+    const float halfW = float(tipW) * scaleX * 0.5f;
     const float halfH = float(tipH) * scaleY * 0.5f;
     // A turned tip reaches further than its own rectangle: the extents of the rotated box.
     const float ca = std::cos(angle);
@@ -258,7 +388,7 @@ IntRect StrokeMask::stampTip(float x, float y, float radius, const uint8_t *alph
     grid_.include(x0, y0);
     grid_.include(x1 - 1, y1 - 1);
 
-    const float alphaScale = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
+    const float flowScale = std::clamp(flow, 0.0f, 1.0f);
     const auto at = [&](int cx, int cy) -> float {
         return float(alpha[size_t(cy) * size_t(tipW) + size_t(cx)]) / 255.0f;
     };
@@ -290,11 +420,12 @@ IntRect StrokeMask::stampTip(float x, float y, float radius, const uint8_t *alph
                     const float cov = (at(iu, iv) * (1.0f - fu) + at(iu + 1, iv) * fu) * (1.0f - fv)
                                       + (at(iu, iv + 1) * (1.0f - fu) + at(iu + 1, iv + 1) * fu) * fv;
                     if (cov <= 0.0f) continue;
+                    const float rate = cov * flowScale;
                     const float shaped =
                         texture.active()
-                            ? texture.modulate(cov, float(pxi) + 0.5f, float(py) + 0.5f, x, y)
-                            : cov;
-                    const uint8_t val = (uint8_t)std::clamp(shaped * alphaScale, 0.0f, 255.0f);
+                            ? texture.modulate(rate, float(pxi) + 0.5f, float(py) + 0.5f, x, y)
+                            : rate;
+                    const uint8_t val = (uint8_t)std::clamp(shaped * 255.0f, 0.0f, 255.0f);
                     const size_t o = TileGrid<1>::tileOffset(pxi, py);
                     const uint8_t current = data ? data[o] : 0;
                     if (val > current) {
