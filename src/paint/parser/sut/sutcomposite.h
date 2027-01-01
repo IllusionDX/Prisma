@@ -194,26 +194,18 @@ inline SutCompositePlan sutCompositePlan(SutComposite mode)
     case SutComposite::Divide:
         return {SutCompositePlan::Kind::Blend, BlendMode::Divide, nullptr};
 
-    // Modes whose arithmetic is not public documentation: they need the code, not the
-    // spec (see the algorithm section of the notes).
     case SutComposite::GlowDodge:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "Clip Studio specific: needs the code"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::GlowDodge, nullptr};
     case SutComposite::AddGlow:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "Clip Studio specific: add plus a glow amount, needs the code"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::AddGlow, nullptr};
     case SutComposite::BlackBurn:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "Clip Studio specific: needs the code"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::BlackBurn, nullptr};
     case SutComposite::WhiteBurn:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "Clip Studio specific: needs the code"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::WhiteBurn, nullptr};
     case SutComposite::CompareDensity:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "Clip Studio specific: needs the code"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::CompareDensity, nullptr};
     case SutComposite::EraseCompare:
-        return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
-                "Clip Studio specific: needs the code"};
+        return {SutCompositePlan::Kind::Blend, BlendMode::EraseCompare, nullptr};
     case SutComposite::ReplaceAlpha:
         return {SutCompositePlan::Kind::Unsupported, BlendMode::Normal,
                 "replaces the backdrop's alpha instead of compositing"};

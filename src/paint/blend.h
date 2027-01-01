@@ -51,9 +51,16 @@ enum class BlendMode {
     PinLight,       // 19
     HardMix,        // 20
     Divide,         // 36: backdrop over source, not the other way round
+    // Alpha-dependent and density-comparison modes appended to preserve existing indices.
+    GlowDodge,      // 26: color dodge evaluated against alpha-scaled source
+    AddGlow,        // 27: additive glow with post-blend clamping
+    BlackBurn,      // 28: subtract sa^2 / 4 from backdrop channels
+    WhiteBurn,      // 29: add sa^2 / 4 to backdrop channels
+    CompareDensity, // 30: replace pixel when source alpha >= backdrop alpha
+    EraseCompare,   // 31: clamp backdrop alpha to 1 - source alpha
 };
 
-constexpr int kBlendModeCount = int(BlendMode::Divide) + 1;
+constexpr int kBlendModeCount = int(BlendMode::EraseCompare) + 1;
 
 // The stable key a preset stores for a mode, and the way back from it. Not the panel
 // label: a preset written before a label changed has to keep loading, so these keys never
@@ -89,6 +96,12 @@ inline const char *blendModeName(BlendMode mode) {
     // same pixels, and this key is the additive mode.
     case BlendMode::LuminosityShineSai: return "add";
     case BlendMode::Divide: return "divide";
+    case BlendMode::GlowDodge: return "glow_dodge";
+    case BlendMode::AddGlow: return "add_glow";
+    case BlendMode::BlackBurn: return "black_burn";
+    case BlendMode::WhiteBurn: return "white_burn";
+    case BlendMode::CompareDensity: return "compare_density";
+    case BlendMode::EraseCompare: return "erase_compare";
     }
     return "normal";
 }
@@ -265,8 +278,128 @@ inline float blendSeparable(BlendMode mode, float b, float s) {
         // divide against black is black rather than white.
         if (b <= 0.0f) return 0.0f;
         return s <= 0.0f ? 1.0f : std::min(1.0f, b / s);
+    case BlendMode::AddGlow:
+        return std::min(1.0f, b + s);
+    case BlendMode::GlowDodge:
+        if (b + s >= 1.0f) return 1.0f;
+        return s >= 1.0f ? 0.0f : std::min(1.0f, b / (1.0f - s));
     default:
         return s;               // Normal, and the pixel the layer is on its own
+    }
+}
+
+// True for modes whose formula consumes source alpha directly before or instead of the
+// generic separable backdrop-blend composite.
+inline bool blendIsAlphaComposite(BlendMode mode) {
+    switch (mode) {
+    case BlendMode::GlowDodge:
+    case BlendMode::AddGlow:
+    case BlendMode::BlackBurn:
+    case BlendMode::WhiteBurn:
+    case BlendMode::CompareDensity:
+    case BlendMode::EraseCompare:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Premultiplied RGB + alpha composite for alpha-dependent blend modes.
+inline void compositeAlphaDependentBlend(BlendMode mode, float acc[3], float& a,
+                                           const float s[3], float sa, bool clip) {
+    if (sa <= 0.0f) return;
+    switch (mode) {
+    case BlendMode::GlowDodge: {
+        if (a <= 0.0f) {
+            if (!clip) {
+                for (int i = 0; i < 3; ++i) acc[i] = s[i] * sa;
+                a = sa;
+            }
+            return;
+        }
+        const float newA = clip ? a : std::min(1.0f, sa + a);
+        const float outASo = sa + a * (1.0f - sa);
+        const float w = a / outASo;
+        for (int i = 0; i < 3; ++i) {
+            const float b = acc[i] / a;
+            const float sp = s[i] * sa;
+            const float res = (b + sp >= 1.0f) ? 1.0f
+                              : (sp >= 1.0f ? 0.0f : std::min(1.0f, b / (1.0f - sp)));
+            const float straight = (clip || a >= 1.0f) ? res : (s[i] + (res - s[i]) * w);
+            acc[i] = straight * newA;
+        }
+        a = newA;
+        return;
+    }
+    case BlendMode::AddGlow: {
+        if (a <= 0.0f) {
+            if (!clip) {
+                for (int i = 0; i < 3; ++i) acc[i] = s[i] * sa;
+                a = sa;
+            }
+            return;
+        }
+        if (clip || a >= 1.0f) {
+            for (int i = 0; i < 3; ++i) {
+                const float b = acc[i] / a;
+                acc[i] = std::clamp(b + s[i] * sa, 0.0f, 1.0f) * a;
+            }
+            return;
+        }
+        const float outA = sa + a * (1.0f - sa);
+        const float wb = a / outA;
+        const float ws = sa / outA;
+        for (int i = 0; i < 3; ++i) {
+            const float b = acc[i] / a;
+            const float sum = std::min(1.0f, b + s[i]);
+            const float blendS = b + (sum - b) * ws;
+            const float straight = s[i] + (blendS - s[i]) * wb;
+            acc[i] = straight * outA;
+        }
+        a = outA;
+        return;
+    }
+    case BlendMode::BlackBurn: {
+        if (a <= 0.0f) return;
+        const float delta = sa * sa * 0.25f;
+        for (int i = 0; i < 3; ++i) {
+            const float b = acc[i] / a;
+            acc[i] = std::max(0.0f, b - delta) * a;
+        }
+        return;
+    }
+    case BlendMode::WhiteBurn: {
+        if (a <= 0.0f) return;
+        const float delta = sa * sa * 0.25f;
+        for (int i = 0; i < 3; ++i) {
+            const float b = acc[i] / a;
+            acc[i] = std::min(1.0f, b + delta) * a;
+        }
+        return;
+    }
+    case BlendMode::CompareDensity: {
+        if (clip) {
+            if (sa >= a) {
+                for (int i = 0; i < 3; ++i) acc[i] = s[i] * a;
+            }
+            return;
+        }
+        if (sa >= a) {
+            for (int i = 0; i < 3; ++i) acc[i] = s[i] * sa;
+            a = sa;
+        }
+        return;
+    }
+    case BlendMode::EraseCompare: {
+        if (a <= 0.0f) return;
+        const float newA = std::min(a, 1.0f - sa);
+        const float k = newA / a;
+        for (int i = 0; i < 3; ++i) acc[i] *= k;
+        a = newA;
+        return;
+    }
+    default:
+        return;
     }
 }
 

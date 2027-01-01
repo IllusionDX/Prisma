@@ -205,13 +205,18 @@ bool addEffector(const std::vector<uint8_t> &blob, DynParam param, Dynamics &dyn
         size_t next = at;
         const bool hasBlock = readCurveBlock(blob, at, points, next);
         if (!hasBlock) {
-            // The random input stores only a minimum floor in the header with no curve block.
-            if (input.flag == 0x80 && input.mapped) {
+            // Speed and random inputs may store only a minimum floor in the header with no
+            // trailing curve block: speed falls from 1.0 (slow) to min (fast), while random
+            // spans from min to 1.0.
+            if ((input.flag == 0x40 || input.flag == 0x80) && input.mapped) {
                 const double minimum =
                     double(int32_t(bigEndian32(&blob[size_t(input.minimumWord) * 4]))) / 100.0;
                 const float lo = float(std::clamp(minimum, 0.0, 1.0));
                 Curve curve;
-                curve.setPoints({{0.0f, lo}, {1.0f, 1.0f}});
+                if (input.flag == 0x40)
+                    curve.setPoints({{0.0f, 1.0f}, {1.0f, lo}});
+                else
+                    curve.setPoints({{0.0f, lo}, {1.0f, 1.0f}});
                 curve.setInterpolation(CurveInterp::QuadBSpline);
                 dynamics.add(param, input.sensor, curve);
                 added = true;
@@ -467,6 +472,8 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     out.blurLinkSize = variant.number("BrushBlurLinkSize", 0.0) != 0.0;
 
     addEffector(variant.blob("BrushSizeEffector"), DynParam::Size, out.dynamics);
+    addEffector(variant.blob("BrushIntervalEffector"), DynParam::Interval, out.dynamics);
+    addEffector(variant.blob("BrushThicknessEffector"), DynParam::Thickness, out.dynamics);
     // The mixture's two knobs answer to the same inputs as everything else: the amount of
     // paint and the density of paint are shaped by their own curves.
     addEffector(variant.blob("BrushMixColorEffector"), DynParam::AmountOfPaint, out.dynamics);
@@ -475,11 +482,9 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     // The texture's depth answers to the same sensors: the press can show or hide the
     // pattern.
     addEffector(variant.blob("TextureDensityEffector"), DynParam::TextureDepth, out.dynamics);
-    // The deposit: the flow is the dab's own strength, which is the parameter this
-    // program's opacity dynamic shapes; the opacity curve is the fallback, for a brush
-    // that shaped the stroke's ceiling instead.
-    if (!addEffector(variant.blob("BrushFlowEffector"), DynParam::Opacity, out.dynamics))
-        addEffector(variant.blob("BrushOpacityEffector"), DynParam::Opacity, out.dynamics);
+    // Keep per-dab flow and stroke-level opacity ceiling on separate dynamic channels.
+    addEffector(variant.blob("BrushFlowEffector"), DynParam::Opacity, out.dynamics);
+    addEffector(variant.blob("BrushOpacityEffector"), DynParam::StrokeOpacity, out.dynamics);
 
     for (const std::vector<uint8_t> &material : materialFiles(db)) {
         out.tipPng = tipFromMaterial(material);

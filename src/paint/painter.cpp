@@ -198,6 +198,7 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
                                  brush.opacity >= 0.999f &&
                                  brush.flow >= 0.999f &&
                                  dynamics.empty(DynParam::Opacity) &&
+                                 dynamics.empty(DynParam::StrokeOpacity) &&
                                  !needsLivePerDab;
     buildUp_ = wantsFullMaskPass
                    ? false
@@ -662,7 +663,11 @@ float Painter::sampleStep() const {
 // isolated beads, since the step then shrinks with the dab.
 float Painter::spacingFor(float pressure) const {
     const float radius = radiusFor(pressure);
-    return std::max(0.5f, radius * 2.0f * brush.spacing);
+    const float intervalFactor = dynamics.empty(DynParam::Interval)
+                                     ? 1.0f
+                                     : dynamics.factor(DynParam::Interval, readingsFor(pressure));
+    const float spacing = std::max(0.01f, brush.spacing * intervalFactor);
+    return std::max(0.5f, radius * 2.0f * spacing);
 }
 
 // The readings one dab is shaped by: the pressure it is stamped at, and what the
@@ -785,15 +790,19 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     const float density = dynamics.empty(DynParam::Opacity)
                               ? 1.0f
                               : dynamics.factor(DynParam::Opacity, readings);
-    float flow = density * brush.opacity * brush.flow * inOutFlowFactor();
-    // Adjust by interval: below a third of a radius the dab's flow follows the interval
-    // (three times the spacing fraction) and the flattening widens it back by the aspect.
+    const float strokeOpacity = dynamics.empty(DynParam::StrokeOpacity)
+                                    ? 1.0f
+                                    : dynamics.factor(DynParam::StrokeOpacity, readings);
+    float flow = density * strokeOpacity * brush.opacity * brush.flow * inOutFlowFactor();
+    const float thicknessFactor = dynamics.empty(DynParam::Thickness)
+                                      ? 1.0f
+                                      : dynamics.factor(DynParam::Thickness, readings);
+    const float dabThickness = std::clamp(brush.thickness * thicknessFactor, 0.05f, 1.0f);
     // Adjust by interval: scales flow down below a third of a radius and compensates for
     // flattening; skipped when tips are blended by darken.
     if (brush.adjustDensityByGap && !brush.blendTipsByDarken) {
         if (brush.spacing < 0.33f) flow *= brush.spacing * 3.0f;
-        const float thickness = std::clamp(brush.thickness, 0.05f, 1.0f);
-        if (thickness < 1.0f) flow /= thickness;
+        if (dabThickness < 1.0f) flow /= dabThickness;
     }
     // A dab under one pixel keeps its weight in the flow and lands one pixel wide.
     if (radius < 1.0f && (soft || brush.antialias != 0)) {
@@ -829,7 +838,7 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     const float textureDepth =
         dynamics.empty(DynParam::TextureDepth) ? 1.0f
                                                : dynamics.factor(DynParam::TextureDepth, readings);
-    out = Dab{x + offsetX, y + offsetY, radius, flow, angle, std::clamp(brush.thickness, 0.05f, 1.0f),
+    out = Dab{x + offsetX, y + offsetY, radius, flow, angle, dabThickness,
               flipH, flipV, textureDepth};
     return true;
 }
@@ -946,9 +955,9 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScal
                                     ? 1.0f
                                     : dynamics.factor(DynParam::DensityOfPaint, lastReadings_);
     const float density = std::clamp(brush.densityOfPaint * densityFactor, 0.02f, 1.0f);
-    const float opacityFactor = dynamics.empty(DynParam::Opacity)
+    const float opacityFactor = dynamics.empty(DynParam::StrokeOpacity)
                                     ? 1.0f
-                                    : dynamics.factor(DynParam::Opacity, lastReadings_);
+                                    : dynamics.factor(DynParam::StrokeOpacity, lastReadings_);
     const int mode = brush.colorMixingMode;
     const float baseCeiling = std::clamp(brush.opacity * opacityFactor, 0.0f, 1.0f);
     // In Blend mode, the coverage ceiling mixes the carried sink alpha average toward full

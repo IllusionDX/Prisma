@@ -1002,6 +1002,60 @@ int main() {
         check(slowH > fastH + 6,
               "speed-capped taper stays shorter on closely spaced slow samples");
     }
+
+    // ---- dynamic interval, thickness, and separate stroke opacity effectors ----
+    {
+        Document d;
+        d.reset(128, 64);
+        Painter pt;
+        pt.brush.size = 24.0f;
+        pt.brush.hardness = 1.0f;
+        pt.brush.antialias = 0;
+        pt.brush.spacing = 0.25f;
+        pt.brush.thickness = 1.0f;
+        Curve halfCurve;
+        halfCurve.setPoints({{0.0f, 0.5f}, {1.0f, 0.5f}});
+        pt.dynamics.add(DynParam::Thickness, Sensor::Pressure, halfCurve);
+        pt.dynamics.add(DynParam::StrokeOpacity, Sensor::Pressure, halfCurve);
+        pt.begin(d, 64.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        pt.end();
+        d.recomposite();
+        const int centerA = int((d.compositePixel8(64, 32) >> 24) & 0xFFu);
+        int vertH = 0;
+        for (int y = 0; y < 64; ++y)
+            if (((d.compositePixel8(64, y) >> 24) & 0xFFu) > 25u) ++vertH;
+        check(centerA >= 115 && centerA <= 140,
+              "StrokeOpacity dynamic scales dab opacity independently of flow");
+        check(vertH >= 10 && vertH <= 14,
+              "Thickness dynamic flattens dab vertical extent");
+    }
+
+    // ---- alpha-dependent blend modes: AddGlow vs Add, BlackBurn, WhiteBurn, EraseCompare ----
+    {
+        auto blendOne = [](BlendMode mode, float br, float ba, float sr, float sa) {
+            float acc[3] = {br * ba, br * ba, br * ba};
+            float a = ba;
+            const float s[3] = {sr, sr, sr};
+            compositeAlphaDependentBlend(mode, acc, a, s, sa, false);
+            return std::pair<float, float>{a > 0.0f ? acc[0] / a : 0.0f, a};
+        };
+        const auto [agR, agA] = blendOne(BlendMode::AddGlow, 0.8f, 1.0f, 0.8f, 0.5f);
+        check(agR >= 0.99f && agA >= 0.99f,
+              "AddGlow adds source scaled by alpha before clamping on opaque backdrop");
+        const auto [bbR, bbA] = blendOne(BlendMode::BlackBurn, 0.5f, 1.0f, 0.0f, 1.0f);
+        check(std::fabs(bbR - 0.25f) < 0.01f && bbA >= 0.99f,
+              "BlackBurn subtracts sa^2 / 4 while preserving alpha");
+        const auto [wbR, wbA] = blendOne(BlendMode::WhiteBurn, 0.5f, 1.0f, 0.0f, 1.0f);
+        check(std::fabs(wbR - 0.75f) < 0.01f && wbA >= 0.99f,
+              "WhiteBurn adds sa^2 / 4 while preserving alpha");
+        const auto [cdR, cdA] = blendOne(BlendMode::CompareDensity, 0.2f, 0.4f, 0.9f, 0.7f);
+        check(std::fabs(cdR - 0.9f) < 0.01f && std::fabs(cdA - 0.7f) < 0.01f,
+              "CompareDensity replaces pixel when source alpha >= backdrop alpha");
+        const auto [ecR, ecA] = blendOne(BlendMode::EraseCompare, 0.5f, 0.8f, 0.0f, 0.6f);
+        check(std::fabs(ecR - 0.5f) < 0.01f && std::fabs(ecA - 0.4f) < 0.01f,
+              "EraseCompare clamps backdrop alpha to 1 - source alpha");
+    }
+
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----
     //
     // MyPaint spaces and sizes its own dabs, but interpolates in straight lines between the

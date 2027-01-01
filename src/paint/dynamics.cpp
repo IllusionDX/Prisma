@@ -64,6 +64,9 @@ const char *dynParamKey(DynParam param)
     case DynParam::DensityOfPaint: return "densityOfPaint";
     case DynParam::Blur: return "blur";
     case DynParam::TextureDepth: return "textureDepth";
+    case DynParam::StrokeOpacity: return "strokeOpacity";
+    case DynParam::Interval: return "interval";
+    case DynParam::Thickness: return "thickness";
     case DynParam::Count: return "count";
     }
     return "";
@@ -79,6 +82,9 @@ bool dynParamFromKey(const std::string &key, DynParam &out)
     if (key == "densityOfPaint") { out = DynParam::DensityOfPaint; return true; }
     if (key == "blur") { out = DynParam::Blur; return true; }
     if (key == "textureDepth") { out = DynParam::TextureDepth; return true; }
+    if (key == "strokeOpacity") { out = DynParam::StrokeOpacity; return true; }
+    if (key == "interval") { out = DynParam::Interval; return true; }
+    if (key == "thickness") { out = DynParam::Thickness; return true; }
     return false;
 }
 

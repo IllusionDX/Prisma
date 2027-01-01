@@ -45,6 +45,12 @@ enum class DynParam {
     // How much of the pattern the coverage takes, on the same sensors: zero is a brush
     // with no texture at all.
     TextureDepth,
+    // Stroke-level opacity ceiling separate from per-dab flow (Opacity).
+    StrokeOpacity,
+    // Multiplier applied to the dab spacing interval.
+    Interval,
+    // Multiplier applied to the dab thickness ratio.
+    Thickness,
     Count,
 };
 

@@ -194,6 +194,23 @@ inline void blendSample(T* p, const T ink[BPP - 1], float alphaScale, BlendMode 
     float backdropAlpha = 0.0f;
     loadPixel<BPP, T>(p, b, backdropAlpha);
     if constexpr (BPP == 4) {
+        if (blendIsAlphaComposite(mode)) {
+            float acc[3] = {b[0] * backdropAlpha, b[1] * backdropAlpha, b[2] * backdropAlpha};
+            float outA = backdropAlpha;
+            compositeAlphaDependentBlend(mode, acc, outA, s, alphaScale, false);
+            if (outA <= 0.0f) {
+                p[0] = ChannelOps<T>::fromFloat(0.0f);
+                p[1] = ChannelOps<T>::fromFloat(0.0f);
+                p[2] = ChannelOps<T>::fromFloat(0.0f);
+                p[3] = ChannelOps<T>::fromFloat(0.0f);
+            } else {
+                p[0] = ChannelOps<T>::fromFloat(acc[0] / outA);
+                p[1] = ChannelOps<T>::fromFloat(acc[1] / outA);
+                p[2] = ChannelOps<T>::fromFloat(acc[2] / outA);
+                p[3] = ChannelOps<T>::fromFloat(outA);
+            }
+            return;
+        }
         blendPixel(mode, b, s, mixed);
     } else {
         float bRGB[3], sRGB[3], mRGB[3];

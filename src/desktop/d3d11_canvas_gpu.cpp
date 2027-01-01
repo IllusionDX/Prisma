@@ -243,6 +243,8 @@ float blendSeparable(uint mode, float b, float s) {
         return (cspVividLevel(b8, s8) < 128) ? 0.0 : 1.0;
     }
     case 25u: return (b <= 0.0) ? 0.0 : ((s <= 0.0) ? 1.0 : min(1.0, b / s));        // Divide
+    case 26u: return (b + s >= 1.0) ? 1.0 : ((s >= 1.0) ? 0.0 : min(1.0, b / (1.0 - s))); // GlowDodge
+    case 27u: return min(1.0, b + s);                                                // AddGlow
     default:  return s;
     }
 }
@@ -267,6 +269,59 @@ void compositeLayer(inout float3 acc, inout float a, float3 s, float sa, uint mo
     if (mode == 0u && !clip) {
         acc = s * sa + acc * inv;
         a = sa + a * inv;
+        return;
+    }
+    if (mode == 26u) { // GlowDodge
+        if (a <= 0.0) { if (!clip) { acc = s * sa; a = sa; } return; }
+        float newA = clip ? a : min(1.0, sa + a);
+        float outASo = sa + a * inv;
+        float w = a / outASo;
+        float3 b = acc / a;
+        float3 sp = s * sa;
+        float3 res;
+        res.r = (b.r + sp.r >= 1.0) ? 1.0 : ((sp.r >= 1.0) ? 0.0 : min(1.0, b.r / (1.0 - sp.r)));
+        res.g = (b.g + sp.g >= 1.0) ? 1.0 : ((sp.g >= 1.0) ? 0.0 : min(1.0, b.g / (1.0 - sp.g)));
+        res.b = (b.b + sp.b >= 1.0) ? 1.0 : ((sp.b >= 1.0) ? 0.0 : min(1.0, b.b / (1.0 - sp.b)));
+        float3 straight = (clip || a >= 1.0) ? res : (s + (res - s) * w);
+        acc = straight * newA;
+        a = newA;
+        return;
+    }
+    if (mode == 27u) { // AddGlow
+        if (a <= 0.0) { if (!clip) { acc = s * sa; a = sa; } return; }
+        float3 b = acc / a;
+        if (clip || a >= 1.0) { acc = saturate(b + s * sa) * a; return; }
+        float outA = sa + a * inv;
+        float wb = a / outA;
+        float ws = sa / outA;
+        float3 sum = min(float3(1.0, 1.0, 1.0), b + s);
+        float3 blendS = b + (sum - b) * ws;
+        acc = (s + (blendS - s) * wb) * outA;
+        a = outA;
+        return;
+    }
+    if (mode == 28u) { // BlackBurn
+        if (a <= 0.0) return;
+        float delta = sa * sa * 0.25;
+        acc = max(float3(0.0, 0.0, 0.0), acc / a - delta) * a;
+        return;
+    }
+    if (mode == 29u) { // WhiteBurn
+        if (a <= 0.0) return;
+        float delta = sa * sa * 0.25;
+        acc = min(float3(1.0, 1.0, 1.0), acc / a + delta) * a;
+        return;
+    }
+    if (mode == 30u) { // CompareDensity
+        if (clip) { if (sa >= a) acc = s * a; return; }
+        if (sa >= a) { acc = s * sa; a = sa; }
+        return;
+    }
+    if (mode == 31u) { // EraseCompare
+        if (a <= 0.0) return;
+        float newA = min(a, 1.0 - sa);
+        acc *= (newA / a);
+        a = newA;
         return;
     }
     float3 mixed = s;

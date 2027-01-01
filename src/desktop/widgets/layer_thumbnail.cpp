@@ -52,7 +52,9 @@ const std::vector<BlendModeEntry>& studio_blend_modes() {
         {prisma::BlendMode::Lighten,            "Lighten",          true},
         {prisma::BlendMode::Screen,             "Screen",           false},
         {prisma::BlendMode::ColorDodge,         "Color Dodge",      false},
-        {prisma::BlendMode::LuminosityShineSai, "Add (Glow)",       false},
+        {prisma::BlendMode::GlowDodge,          "Glow Dodge",       false},
+        {prisma::BlendMode::LuminosityShineSai, "Add",              false},
+        {prisma::BlendMode::AddGlow,            "Add (Glow)",       false},
         {prisma::BlendMode::Overlay,            "Overlay",          true},
         {prisma::BlendMode::SoftLight,          "Soft Light",       false},
         {prisma::BlendMode::HardLight,          "Hard Light",       false},
@@ -66,6 +68,10 @@ const std::vector<BlendModeEntry>& studio_blend_modes() {
         {prisma::BlendMode::Saturation,         "Saturation",       false},
         {prisma::BlendMode::Color,              "Color",            false},
         {prisma::BlendMode::Luminosity,         "Luminosity",       false},
+        {prisma::BlendMode::BlackBurn,          "Black Burn",       true},
+        {prisma::BlendMode::WhiteBurn,          "White Burn",       false},
+        {prisma::BlendMode::CompareDensity,     "Compare Density",  false},
+        {prisma::BlendMode::EraseCompare,       "Erase (Compare)",  false},
     };
     return kModes;
 }

@@ -90,6 +90,17 @@ void applyCoverageToBuffer(PixelBuffer& pixels, const TileGrid<1>& coverage, uin
                     const float sa = (static_cast<float>(cb) / 255.0f) * colorAlpha;
                     float dCol[C] = {};
                     for (int c = 0; c < C; ++c) dCol[c] = ChannelOps<T>::toFloat(dp[c]);
+                    if constexpr (C == 3) {
+                        if (blendIsAlphaComposite(blend)) {
+                            float acc[3] = {dCol[0] * da, dCol[1] * da, dCol[2] * da};
+                            float outA = da;
+                            compositeAlphaDependentBlend(blend, acc, outA, sCol, sa, true);
+                            for (int c = 0; c < C; ++c)
+                                dp[c] = ChannelOps<T>::fromFloat(
+                                    outA > 0.0f ? std::clamp(acc[c] / outA, 0.0f, 1.0f) : 0.0f);
+                            continue;
+                        }
+                    }
                     float mixed[C];
                     if (blend == BlendMode::Normal) {
                         for (int c = 0; c < C; ++c) mixed[c] = sCol[c];
@@ -435,6 +446,13 @@ inline void compositeLayer(float acc[C], float& a, const float s[C], float sa, B
     // the source is missing. With no backdrop under it the blend carries no
     // weight and it is plain source-over, which is what a mode at the bottom of
     // the stack should do.
+    if constexpr (C == 3) {
+        if (blendIsAlphaComposite(mode)) {
+            compositeAlphaDependentBlend(mode, acc, a, s, sa, clip);
+            return;
+        }
+    }
+
     float mixed[C];
     for (int i = 0; i < C; ++i) mixed[i] = s[i];
     if (mode != BlendMode::Normal) {
