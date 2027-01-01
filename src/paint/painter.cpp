@@ -119,6 +119,7 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
     random_ = 0.5f;
     dabIndex_ = 0;
     pickupValid_ = false;
+    tripleValid_ = false;
     pickupR_ = pickupG_ = pickupB_ = pickupA_ = 0.0f;
     pickupTime_ = time;
     antiOverflowActive_ = false;
@@ -737,34 +738,10 @@ float Painter::wetPickup(float x, float y, float radius, float flow) {
     const uint32_t sampled = doc ? doc->sampleActiveLayerMix(x, y, radius, brush.hardness,
                                                              blurRadius, stretch)
                                  : 0u;
-    const float sa = float((sampled >> 24) & 0xFFu) / 255.0f;
-    const float sr = float(sampled & 0xFFu) / 255.0f;
-    const float sg = float((sampled >> 8) & 0xFFu) / 255.0f;
-    const float sb = float((sampled >> 16) & 0xFFu) / 255.0f;
-    wetSampleR_ = sr;
-    wetSampleG_ = sg;
-    wetSampleB_ = sb;
-    wetSampleA_ = sa;
-
-    // The pickup follows the sample through a first-order filter whose constant is 50 ms:
-    // a slow hand drags the colour, a fast one leaves it behind.
-    const float dt = (lastTime_ - pickupTime_) * 0.001f;
-    const float take = dt > 0.0f ? 0.05f / (dt + 0.05f) : 1.0f;
-    if (sa > 0.01f) {
-        if (!pickupValid_) {
-            pickupR_ = sr; pickupG_ = sg; pickupB_ = sb; pickupA_ = sa;
-            pickupValid_ = true;
-        } else {
-            blendColors(pickupR_, pickupG_, pickupB_, sr, sg, sb, take, brush.perceptualMixing,
-                        brush.lmsLinearity, pickupR_, pickupG_, pickupB_);
-            pickupA_ = pickupA_ + (sa - pickupA_) * take;
-        }
-        pickupTime_ = lastTime_;
-    } else if (pickupValid_) {
-        // Slowly deplete carried pigment when dragging into transparent area.
-        pickupA_ *= stretch;
-        if (pickupA_ < 0.01f) pickupValid_ = false;
-    }
+    wetSampleA_ = float((sampled >> 24) & 0xFFu) / 255.0f;
+    wetSampleR_ = float(sampled & 0xFFu) / 255.0f;
+    wetSampleG_ = float((sampled >> 8) & 0xFFu) / 255.0f;
+    wetSampleB_ = float((sampled >> 16) & 0xFFu) / 255.0f;
 
     // The density answers to the same sensors as the rest of the brush.
     const float densityFactor = dynamics.empty(DynParam::DensityOfPaint)
@@ -772,19 +749,18 @@ float Painter::wetPickup(float x, float y, float radius, float flow) {
                                     : dynamics.factor(DynParam::DensityOfPaint, lastReadings_);
     const float density = std::clamp(brush.densityOfPaint * densityFactor, 0.02f, 1.0f);
     flow *= density;
-    if (brush.colorMixingMode == 2) {
-        // Smear carries no ink of its own: what it deposits is the pickup.
-        if (!pickupValid_) return 0.0f;
+    if (brush.colorMixingMode == 2 && pickupValid_)
+        // Smear carries no ink of its own: its coating follows the pickup it has.
         flow *= std::clamp(pickupA_, 0.1f, 1.0f);
-    }
     return flow;
 }
 
 // The mix plane's leaf for one dab. Every pixel the dab covers moves the colour the brush
 // carries there and the coverage that holds it the way the brush's mode does: Blend meets the
 // ink by the coverage weight (half at a full footprint), Running color by the colour this dab
-// picked through the amount of paint, and Smear moves towards the pickup. The plane is what
-// the dab then commits, pixel by pixel.
+// picked through the amount of paint, and Smear moves towards the colour it carries. The
+// coverage stops at the dab's opacity, and what the plane held under the dab, weighted by its
+// own coverage, is the dab's average - the pickup the stroke follows through a 50 ms filter.
 void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
     if (!mixPlaneActive_ || !dabMask_.valid() || rect.empty()) return;
     Document *doc = target_ ? target_->document() : nullptr;
@@ -801,6 +777,11 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
                                     ? 1.0f
                                     : dynamics.factor(DynParam::DensityOfPaint, lastReadings_);
     const float density = std::clamp(brush.densityOfPaint * densityFactor, 0.02f, 1.0f);
+    const float opacityFactor = dynamics.empty(DynParam::Opacity)
+                                    ? 1.0f
+                                    : dynamics.factor(DynParam::Opacity, lastReadings_);
+    // What the coverage the plane builds up stops at: the dab's opacity.
+    const float ceiling = std::clamp(brush.opacity * opacityFactor, 0.0f, 1.0f);
     const int mode = brush.colorMixingMode;
 
     // Running color's incoming colour: the picked sample through the amount of paint.
@@ -808,12 +789,17 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
     if (mode == 1)
         blendColors(wetSampleR_, wetSampleG_, wetSampleB_, inkR, inkG, inkB, amount,
                     brush.perceptualMixing, brush.lmsLinearity, mixR, mixG, mixB);
-    // Smear's carried colour follows the pickup.
-    const float tripleR = pickupValid_ ? pickupR_ : inkR;
-    const float tripleG = pickupValid_ ? pickupG_ : inkG;
-    const float tripleB = pickupValid_ ? pickupB_ : inkB;
+    // Smear's carried colour: what the sink averaged last, or the sample it picked when the
+    // stroke has nothing carried yet.
+    const float tripleR = tripleValid_ ? tripleR_ : wetSampleR_;
+    const float tripleG = tripleValid_ ? tripleG_ : wetSampleG_;
+    const float tripleB = tripleValid_ ? tripleB_ : wetSampleB_;
     // Running color's coverage target: the sample's own coverage through the density.
-    const float target = wetSampleA_ + (1.0f - wetSampleA_) * density;
+    const float target = wetSampleA_ + (ceiling - wetSampleA_) * density;
+
+    // The sink: what the plane holds under this dab, weighted by its own coverage.
+    float sumW = 0.0f, sumR = 0.0f, sumG = 0.0f, sumB = 0.0f;
+    int count = 0;
 
     const TileGrid<1> &dabTiles = dabMask_.tiles();
     for (int ty = tileOf(rect.y0); ty <= tileOf(rect.y1 - 1); ++ty) {
@@ -850,9 +836,16 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
                     const float cov = float(cb8) / 255.0f;
                     float *p = plane->data() + TileGrid<4, float>::tileOffset(x, y);
                     float &ar = p[0], &ag = p[1], &ab = p[2], &cell = p[3];
+                    if (cell > 0.0f) {
+                        sumW += cell;
+                        sumR += ar * cell;
+                        sumG += ag * cell;
+                        sumB += ab * cell;
+                    }
+                    ++count;
                     if (mode == 0) {
                         // Blend: the carried colour meets the ink by the coverage weight.
-                        const float w = cell > 0.0f ? cell / (cov + cell) : 0.0f;
+                        const float w = cell > 0.0f ? cell / (cov * ceiling + cell) : 0.0f;
                         if (cell > 0.0f) {
                             ar = inkR + (ar - inkR) * w;
                             ag = inkG + (ag - inkG) * w;
@@ -862,11 +855,11 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
                             ag = inkG;
                             ab = inkB;
                         }
-                        cell = cell + (1.0f - cell) * cov;
+                        cell = cell + (ceiling - cell) * cov;
                     } else if (mode == 1) {
                         // Running color: the carried colour moves towards the picked colour and
                         // the coverage towards the sample's own coverage through the density.
-                        const float w = cell > 0.0f ? cell / (cov + cell) : 0.0f;
+                        const float w = cell > 0.0f ? cell / (cov * ceiling + cell) : 0.0f;
                         if (cell > 0.0f) {
                             ar = mixR + (ar - mixR) * w;
                             ag = mixG + (ag - mixG) * w;
@@ -879,13 +872,13 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
                         cell = cell + (target - cell) * cov;
                     } else {
                         // Smear: the coverage climbs towards the ceiling and the carried colour
-                        // moves towards the pickup by the share the coverage gave it.
-                        const float u = std::min(1.0f, cov);
+                        // moves towards the triple by the share the coverage gave it.
+                        const float u = std::min(1.0f, ceiling * cov);
                         if (cell <= 0.0f || u >= 1.0f) {
                             cell = u;
                             ar = tripleR; ag = tripleG; ab = tripleB;
                         } else {
-                            const float nv = cell < 1.0f ? cell + (1.0f - cell) * cov : cell;
+                            const float nv = cell < ceiling ? cell + (ceiling - cell) * cov : cell;
                             cell = nv;
                             const float w = nv > 0.0f ? u / nv : 1.0f;
                             ar = ar + (tripleR - ar) * w;
@@ -895,6 +888,44 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
                     }
                 }
             }
+        }
+    }
+
+    // The sink's average is the pickup: a first-order filter with a 50 ms constant over the
+    // dabs' averages, so a slow drag carries the colour it had and a fast one arrives.
+    if (count > 0 && sumW > 0.000001f) {
+        const float avgR = sumR / sumW, avgG = sumG / sumW, avgB = sumB / sumW;
+        const float avgW = sumW / float(count);
+        const float dt = (lastTime_ - pickupTime_) * 0.001f;
+        const float take = dt > 0.0f ? 0.05f / (dt + 0.05f) : 1.0f;
+        if (!pickupValid_) {
+            pickupR_ = avgR;
+            pickupG_ = avgG;
+            pickupB_ = avgB;
+            pickupA_ = avgW;
+            pickupValid_ = true;
+        } else {
+            blendColors(pickupR_, pickupG_, pickupB_, avgR, avgG, avgB, take,
+                        brush.perceptualMixing, brush.lmsLinearity, pickupR_, pickupG_,
+                        pickupB_);
+            pickupA_ = pickupA_ + (avgW - pickupA_) * take;
+        }
+        pickupTime_ = lastTime_;
+        // Smear's carried colour: the average, blended with the colour it already carried by
+        // the coverage that average held.
+        if (mode == 2) {
+            if (amount <= 0.0001f || !tripleValid_) {
+                tripleR_ = pickupR_;
+                tripleG_ = pickupG_;
+                tripleB_ = pickupB_;
+            } else {
+                const float w = (1.0f - amount) * pickupA_;
+                const float k = 1.0f / (amount + w);
+                tripleR_ = (w * pickupR_ + amount * tripleR_) * k;
+                tripleG_ = (w * pickupG_ + amount * tripleG_) * k;
+                tripleB_ = (w * pickupB_ + amount * tripleB_) * k;
+            }
+            tripleValid_ = true;
         }
     }
 }

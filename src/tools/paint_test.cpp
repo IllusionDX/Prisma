@@ -701,14 +701,56 @@ int main() {
               "the light half keeps its white and its half of the ink");
     }
 
-    // ---- the pickup follows the sample through a 50 ms filter ----
+    // ---- the pickup follows the sink's average through a 50 ms filter ----
     //
-    // The picked colour is not the last sample: it follows it with a first-order lag whose
-    // constant is 50 ms, so a fast hand carries the colour it had and a slow one arrives.
-    // A single jump from a white patch to a black one, once with no time on it and once
-    // with 100 ms, reads the two ends of that filter.
+    // What a wet dab picks is not the last sample: it is the average of the carried plane
+    // under the dab, weighted by its coverage, and the stroke follows it through a
+    // first-order filter whose constant is 50 ms. A dab in a white patch that then moves to
+    // a red one leaves the next dab carrying the filtered average, so a fast hand arrives
+    // at the new colour and a slow one keeps what it had.
     {
         const auto jumpValue = [](float dtMs) {
+            Document doc;
+            doc.reset(160, 64);
+            for (int y = 0; y < 64; ++y)
+                for (int x = 0; x < 160; ++x)
+                    setLayerPixel8(doc, 0, x, y, x < 64 ? 0xFFFFFFFFu : 0xFF0000FFu);
+            doc.markAllDirty();
+            doc.recomposite();
+            Painter p;
+            p.brush.size = 20.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.antialias = 2;
+            p.brush.opacity = 1.0f;
+            p.brush.flow = 1.0f;
+            p.brush.spacing = 3.0f;            // 60 px apart: dabs at 20, 80, 140
+            p.brush.colorMixing = true;
+            p.brush.colorMixingMode = 2;       // Smear carries the pickup
+            p.brush.amountOfPaint = 0.0f;
+            p.brush.densityOfPaint = 1.0f;
+            p.brush.colorStretch = 1.0f;
+            p.begin(doc, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.move(140.0f, 32.0f, 1.0f, dtMs);
+            p.end();
+            doc.recomposite();
+            return int((doc.compositePixel8(140, 32) >> 8) & 0xFFu);   // green: the white share
+        };
+        const int fresh = jumpValue(0.0f);
+        const int lagged = jumpValue(100.0f);
+        const int slower = jumpValue(500.0f);
+        check(fresh <= 4, "with no time between the dabs the pickup is the new average");
+        check(lagged >= 60 && lagged <= 180, "100 ms keeps part of the colour it carried");
+        check(slower > lagged + 30, "500 ms keeps most of it");
+    }
+
+    // ---- the coverage a wet dab builds stops at its opacity ----
+    //
+    // The plane's coverage climbs towards the dab's opacity, and the share Smear lets its
+    // carried colour take of a pixel is the coverage the dab reaches over it. A Smear dab
+    // at half opacity on a black half after a white one therefore lands between the two,
+    // where a full-opacity dab replaces it with the colour it carries.
+    {
+        const auto smearAt = [](float opacity) {
             Document doc;
             doc.reset(128, 64);
             for (int y = 0; y < 64; ++y)
@@ -720,26 +762,25 @@ int main() {
             p.brush.size = 20.0f;
             p.brush.hardness = 1.0f;
             p.brush.antialias = 2;
-            p.brush.opacity = 1.0f;
+            p.brush.opacity = opacity;
             p.brush.flow = 1.0f;
-            p.brush.spacing = 3.0f;            // 60 px apart: one dab lands in the black
+            p.brush.spacing = 3.0f;            // 60 px apart: dabs at 20 and 80
             p.brush.colorMixing = true;
-            p.brush.colorMixingMode = 2;       // Smear carries the pickup
+            p.brush.colorMixingMode = 2;
             p.brush.amountOfPaint = 0.0f;
             p.brush.densityOfPaint = 1.0f;
             p.brush.colorStretch = 1.0f;
             p.begin(doc, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
-            p.move(100.0f, 32.0f, 1.0f, dtMs);
+            p.move(80.0f, 32.0f, 1.0f, 0.0f);
             p.end();
             doc.recomposite();
-            return int(doc.compositePixel8(80, 32) & 0xFF);
+            return int(doc.compositePixel8(80, 32) & 0xFFu);
         };
-        const int fresh = jumpValue(0.0f);
-        const int lagged = jumpValue(100.0f);
-        const int slower = jumpValue(500.0f);
-        check(fresh <= 4, "with no time between the samples the pickup is the new sample");
-        check(lagged >= 20 && lagged <= 90, "100 ms keeps a third of the colour it carried");
-        check(slower > lagged + 30, "500 ms keeps most of it");
+        const int half = smearAt(0.5f);
+        const int full = smearAt(1.0f);
+        check(half >= 50 && half <= 80,
+              "half opacity lands the carried colour half way over half the alpha");
+        check(full >= 240, "full opacity replaces the pixel with the carried colour");
     }
 
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----

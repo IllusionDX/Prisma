@@ -126,11 +126,11 @@ private:
     bool accumulateDeposit(const IntRect &rect, float flow);
     uint32_t jitterColor(uint32_t base, float hAmt, float sAmt, float lAmt, float subMix);
     // The wet dab's pick: averages its footprint (box-blurred and mixed back by the stretch
-    // in Running color), folds the sample into the stroke's pickup through the 50 ms filter,
-    // and returns the flow after the wet terms that scale it.
+    // in Running color) and returns the flow after the wet terms that scale it.
     float wetPickup(float x, float y, float radius, float flow);
     // The mix plane's leaf for one dab: every pixel the dab covers moves the colour the
-    // brush carries there and the coverage that holds it the way the brush's mode does.
+    // brush carries there and the coverage that holds it the way the brush's mode does, and
+    // the dab leaves the plane's average in the stroke's pickup.
     void wetMixPlane(const IntRect &rect, uint32_t inkColor);
     float startEnvelope() const;
     BrushRasterBackend *ensureRasterBackend();
@@ -230,7 +230,10 @@ private:
     // Wet paint pickup buffer for Ink -> Color Mixing.
     bool pickupValid_ = false;
     float pickupR_ = 0.0f, pickupG_ = 0.0f, pickupB_ = 0.0f, pickupA_ = 0.0f;
-    float pickupTime_ = 0.0f;   // ms of the last sample the pickup took
+    float pickupTime_ = 0.0f;   // ms of the last sink average the pickup took
+    // Smear's carried colour: the filtered sink average through the amount of paint.
+    float tripleR_ = 0.0f, tripleG_ = 0.0f, tripleB_ = 0.0f;
+    bool tripleValid_ = false;
     // The wet-mix plane: per pixel the colour the brush carries there (RGB) and the coverage
     // that holds it (cell), materialised from the canvas the first time a dab reaches a tile.
     TileGrid<4, float> mixPlane_;
