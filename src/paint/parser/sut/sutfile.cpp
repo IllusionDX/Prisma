@@ -411,6 +411,7 @@ bool readSutFile(const std::string &path, SutBrush &out, std::string &error)
     // paint and the density of paint are shaped by their own curves.
     addEffector(variant.blob("BrushMixColorEffector"), DynParam::AmountOfPaint, out.dynamics);
     addEffector(variant.blob("BrushMixAlphaEffector"), DynParam::DensityOfPaint, out.dynamics);
+    addEffector(variant.blob("BrushBlurEffector"), DynParam::Blur, out.dynamics);
     // The deposit: the flow is the dab's own strength, which is the parameter this
     // program's opacity dynamic shapes; the opacity curve is the fallback, for a brush
     // that shaped the stroke's ceiling instead.

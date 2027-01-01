@@ -205,7 +205,7 @@ void build_brush_detail_dialog(Div& card, StudioAppState& st,
                 .child(chip("std-cm0", "Blend",        bp.color_mixing_mode == 0, [&](Window& w) { bp.color_mixing_mode = 0; w.notify(); }))
                 .child(chip("std-cm1", "Running",      bp.color_mixing_mode == 1, [&](Window& w) { bp.color_mixing_mode = 1; w.notify(); }))
                 .child(chip("std-cm2", "Smear",        bp.color_mixing_mode == 2, [&](Window& w) { bp.color_mixing_mode = 2; w.notify(); }))
-                .child(chip("std-okl", "OKLab Perceptual", bp.perceptual_mixing,  [&](Window& w) { bp.perceptual_mixing = !bp.perceptual_mixing; w.notify(); }))
+                .child(chip("std-okl", "Perceptual", bp.perceptual_mixing,  [&](Window& w) { bp.perceptual_mixing = !bp.perceptual_mixing; w.notify(); }))
         );
         if (bp.color_mixing) {
             body.child(scrub_bar({

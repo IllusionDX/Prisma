@@ -40,6 +40,8 @@ enum class DynParam {
     // two knobs of Ink -> Color Mixing, which a sensor can shape like any other parameter.
     AmountOfPaint,
     DensityOfPaint,
+    // The radius of the pickup blur on the same sensors.
+    Blur,
     Count,
 };
 

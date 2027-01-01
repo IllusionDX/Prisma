@@ -131,10 +131,14 @@ struct BrushPreset {
     float density_of_paint = 0.50f;
     float color_stretch = 0.35f;
     bool perceptual_mixing = true;
+    int lms_linearity = 0;       // 0..4 strength of the mixing space's transfer curve
+    float blur = 0.0f;           // radius of the pickup blur when linked to the value
+    bool blur_link_size = false;
     // The mixture answers to the pen too: a light touch can carry less paint or a thinner
     // mixture. Empty is no shaping, which is what a preset written before this reads as.
     prisma::Curve pressure_mix_color_curve{};
     prisma::Curve pressure_mix_alpha_curve{};
+    prisma::Curve pressure_mix_blur_curve{};
 
     // 3. Color Jitter (per-dab & per-stroke)
     bool color_jitter_per_dab = false;

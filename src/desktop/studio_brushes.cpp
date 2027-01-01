@@ -824,6 +824,9 @@ uint64_t BrushPreset::preview_hash() const noexcept {
     fnv1a_val(h, density_of_paint);
     fnv1a_val(h, color_stretch);
     fnv1a_val(h, perceptual_mixing);
+    fnv1a_val(h, lms_linearity);
+    fnv1a_val(h, blur);
+    fnv1a_val(h, blur_link_size);
 
     fnv1a_val(h, color_jitter_per_dab);
     fnv1a_val(h, jitter_hue);
@@ -1021,6 +1024,9 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     b.densityOfPaint = std::clamp(bp.density_of_paint, 0.0f, 1.0f);
     b.colorStretch = std::clamp(bp.color_stretch, 0.0f, 1.0f);
     b.perceptualMixing = bp.perceptual_mixing;
+    b.lmsLinearity = std::clamp(bp.lms_linearity, 0, 4);
+    b.blur = std::max(0.0f, bp.blur);
+    b.blurLinkSize = bp.blur_link_size;
 
     b.colorJitterPerDab = bp.color_jitter_per_dab;
     b.jitterHue = std::clamp(bp.jitter_hue, 0.0f, 1.0f);
@@ -1132,6 +1138,10 @@ void apply_preset_to_painter(const BrushPreset& bp, uint32_t sub_color_rgba, pri
     if (!bp.pressure_mix_alpha_curve.identity()) {
         painter.dynamics.add(prisma::DynParam::DensityOfPaint, prisma::Sensor::Pressure,
                              bp.pressure_mix_alpha_curve);
+    }
+    if (!bp.pressure_mix_blur_curve.identity()) {
+        painter.dynamics.add(prisma::DynParam::Blur, prisma::Sensor::Pressure,
+                             bp.pressure_mix_blur_curve);
     }
 
     if (bp.angle_follow_direction) {
@@ -1296,6 +1306,9 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
                 {"densityOfPaint", p.density_of_paint},
                 {"colorStretch", p.color_stretch},
                 {"perceptualMixing", p.perceptual_mixing},
+                {"lmsLinearity", p.lms_linearity},
+                {"blur", p.blur},
+                {"blurLinkSize", p.blur_link_size},
                 {"colorJitterPerDab", p.color_jitter_per_dab},
                 {"jitterHue", p.jitter_hue},
                 {"jitterSat", p.jitter_sat},
@@ -1378,6 +1391,7 @@ bool save_brush_library(const BrushLibrary& lib, const std::filesystem::path& js
             // not is the same file it was before this existed.
             if (!p.pressure_mix_color_curve.identity())
                 pj["pressureMixColorCurve"] = serialize_curve_json(p.pressure_mix_color_curve);
+                pj["pressureMixBlurCurve"] = serialize_curve_json(p.pressure_mix_blur_curve);
             if (!p.pressure_mix_alpha_curve.identity())
                 pj["pressureMixAlphaCurve"] = serialize_curve_json(p.pressure_mix_alpha_curve);
             presets_arr.push_back(std::move(pj));
@@ -1480,7 +1494,11 @@ bool load_brush_library(BrushLibrary& out, const std::filesystem::path& json_pat
                 bp.density_of_paint = std::clamp(pj.value("densityOfPaint", bp.density_of_paint), 0.0f, 1.0f);
                 bp.color_stretch = std::clamp(pj.value("colorStretch", bp.color_stretch), 0.0f, 1.0f);
                 bp.perceptual_mixing = pj.value("perceptualMixing", bp.perceptual_mixing);
+                bp.lms_linearity = std::clamp(pj.value("lmsLinearity", bp.lms_linearity), 0, 4);
+                bp.blur = std::max(0.0f, pj.value("blur", bp.blur));
+                bp.blur_link_size = pj.value("blurLinkSize", bp.blur_link_size);
                 if (pj.contains("pressureMixColorCurve")) deserialize_curve_json(pj["pressureMixColorCurve"], bp.pressure_mix_color_curve);
+                if (pj.contains("pressureMixBlurCurve")) deserialize_curve_json(pj["pressureMixBlurCurve"], bp.pressure_mix_blur_curve);
                 if (pj.contains("pressureMixAlphaCurve")) deserialize_curve_json(pj["pressureMixAlphaCurve"], bp.pressure_mix_alpha_curve);
 
                 bp.color_jitter_per_dab = pj.value("colorJitterPerDab", bp.color_jitter_per_dab);

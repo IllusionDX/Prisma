@@ -2910,6 +2910,118 @@ uint32_t Document::sampleActiveLayer8(float x, float y, float radius) const {
            (static_cast<uint32_t>(std::lround(avgA * 255.0f)) << 24);
 }
 
+uint32_t Document::sampleActiveLayerMix(float x, float y, float radius, float hardness,
+                                        int blurRadius, float extension) const {
+    if (active_ < 0 || active_ >= static_cast<int>(layers_.size())) return 0u;
+    const Layer &layer = layers_[static_cast<size_t>(active_)];
+    if (layer.isFolder()) return 0u;
+
+    // The footprint: the dab's reach, which a hard tip widens and a soft one narrows.
+    const float reach = std::max(1.0f, radius) * (1.5f - 0.5f * std::clamp(hardness, 0.0f, 1.0f));
+    const int side = static_cast<int>(std::ceil(2.0f * reach)) + 5;
+    const int half = side / 2;
+    const int x0 = static_cast<int>(std::floor(x)) - half;
+    const int y0 = static_cast<int>(std::floor(y)) - half;
+
+    // The patch, premultiplied: four floats a pixel.
+    std::vector<float> patch(static_cast<size_t>(side) * side * 4, 0.0f);
+    std::visit(
+        [&](const auto &grid) {
+            using Grid = std::decay_t<decltype(grid)>;
+            using T = typename Grid::Channel;
+            constexpr int BPP = Grid::kChannels;
+            for (int j = 0; j < side; ++j) {
+                for (int i = 0; i < side; ++i) {
+                    const T *p = grid.at(x0 + i, y0 + j);
+                    if (!p) continue;
+                    float cr, cg, cb, a;
+                    if constexpr (BPP == 4) {
+                        a = ChannelOps<T>::toFloat(p[3]);
+                        cr = ChannelOps<T>::toFloat(p[0]);
+                        cg = ChannelOps<T>::toFloat(p[1]);
+                        cb = ChannelOps<T>::toFloat(p[2]);
+                    } else {
+                        a = ChannelOps<T>::toFloat(p[4]);
+                        const float c = ChannelOps<T>::toFloat(p[0]);
+                        const float m = ChannelOps<T>::toFloat(p[1]);
+                        const float yy = ChannelOps<T>::toFloat(p[2]);
+                        const float k = ChannelOps<T>::toFloat(p[3]);
+                        cr = (1.0f - c) * (1.0f - k);
+                        cg = (1.0f - m) * (1.0f - k);
+                        cb = (1.0f - yy) * (1.0f - k);
+                    }
+                    float *q = &patch[(static_cast<size_t>(j) * side + i) * 4];
+                    q[0] = cr * a;
+                    q[1] = cg * a;
+                    q[2] = cb * a;
+                    q[3] = a;
+                }
+            }
+        },
+        layer.pixels.data());
+
+    // The blur: a box blur, horizontal then vertical, a sliding window of radius w. The
+    // result is mixed back towards the sharp patch by the extension.
+    const int w = std::min(blurRadius, half);
+    if (w > 0 && extension < 1.0f) {
+        std::vector<float> rowBlur(patch.size(), 0.0f);
+        for (int j = 0; j < side; ++j) {
+            for (int ch = 0; ch < 4; ++ch) {
+                const float *row = &patch[(static_cast<size_t>(j) * side) * 4 + ch];
+                float *dst = &rowBlur[(static_cast<size_t>(j) * side) * 4 + ch];
+                int lo = 0, hi = std::min(side - 1, w);
+                float sum = 0.0f;
+                for (int k = lo; k <= hi; ++k) sum += row[static_cast<size_t>(k) * 4];
+                for (int i = 0; i < side; ++i) {
+                    dst[static_cast<size_t>(i) * 4] = sum / float(hi - lo + 1);
+                    const int nextLo = std::max(0, i + 1 - w);
+                    const int nextHi = std::min(side - 1, i + 1 + w);
+                    while (lo < nextLo) { sum -= row[static_cast<size_t>(lo) * 4]; ++lo; }
+                    while (hi < nextHi) { sum += row[static_cast<size_t>(++hi) * 4]; }
+                }
+            }
+        }
+        const float sharp = std::clamp(extension, 0.0f, 1.0f);
+        const float soft = 1.0f - sharp;
+        for (int i = 0; i < side; ++i) {
+            for (int ch = 0; ch < 4; ++ch) {
+                const float *col = &rowBlur[(static_cast<size_t>(i) * 4) + ch];
+                const float *orig = &patch[(static_cast<size_t>(i) * 4) + ch];
+                int lo = 0, hi = std::min(side - 1, w);
+                float sum = 0.0f;
+                for (int k = lo; k <= hi; ++k) sum += col[static_cast<size_t>(k) * side * 4];
+                for (int j = 0; j < side; ++j) {
+                    const float mean = sum / float(hi - lo + 1);
+                    float &cell = patch[(static_cast<size_t>(j) * side + i) * 4 + ch];
+                    cell = orig[static_cast<size_t>(j) * side * 4] * sharp + mean * soft;
+                    const int nextLo = std::max(0, j + 1 - w);
+                    const int nextHi = std::min(side - 1, j + 1 + w);
+                    while (lo < nextLo) { sum -= col[static_cast<size_t>(lo) * side * 4]; ++lo; }
+                    while (hi < nextHi) { sum += col[static_cast<size_t>(++hi) * side * 4]; }
+                }
+            }
+        }
+    }
+
+    // The average: colour weighted by coverage, alpha as the share of the footprint.
+    float sumA = 0.0f, sumR = 0.0f, sumG = 0.0f, sumB = 0.0f;
+    for (size_t k = 0; k < static_cast<size_t>(side) * side; ++k) {
+        sumR += patch[k * 4 + 0];
+        sumG += patch[k * 4 + 1];
+        sumB += patch[k * 4 + 2];
+        sumA += patch[k * 4 + 3];
+    }
+    if (sumA <= 1e-4f) return 0u;
+    const float avgA = std::clamp(sumA / float(side * side), 0.0f, 1.0f);
+    const float avgR = std::clamp(sumR / sumA, 0.0f, 1.0f);
+    const float avgG = std::clamp(sumG / sumA, 0.0f, 1.0f);
+    const float avgB = std::clamp(sumB / sumA, 0.0f, 1.0f);
+    return static_cast<uint32_t>(std::lround(avgR * 255.0f)) |
+           (static_cast<uint32_t>(std::lround(avgG * 255.0f)) << 8) |
+           (static_cast<uint32_t>(std::lround(avgB * 255.0f)) << 16) |
+           (static_cast<uint32_t>(std::lround(avgA * 255.0f)) << 24);
+}
+
 bool Document::layerReference(int index) const {
     if (index < 0 || index >= static_cast<int>(layers_.size())) return false;
     return layers_[static_cast<size_t>(index)].reference;

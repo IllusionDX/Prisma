@@ -8,6 +8,7 @@
 #include "paint/fill.h"
 #include "paint/half.h"
 #include "paint/metadata.h"
+#include "paint/mixspace.h"
 #include "paint/painter.h"
 #include "paint/raster/rasterbackend.h"
 #include "paint/raster/vulkancompositor.h"
@@ -565,6 +566,120 @@ int main() {
         const SutMapped plain = sutMapBrush(in);
         check(!plain.brush.perceptualMixing && plain.brush.colorMixingMode == 0,
               "a Standard brush blends in plain sRGB and starts on Blend");
+    }
+
+    // ---- the mixing space keeps a colour and the level picks its curve ----
+    //
+    // Perceptual mixing blends in the colour space of mixspace.h: a transfer curve whose
+    // strength is the brush's linearity level, the cone response of the display primaries
+    // white-balanced on the white point, and a perceptual transfer. A colour converted in
+    // and back out is itself at every level, and the level changes what a mid-tone reads.
+    {
+        const float samples[5][3] = {{0.2f, 0.4f, 0.6f}, {0.9f, 0.1f, 0.3f}, {0.0f, 0.5f, 1.0f},
+                                      {0.5f, 0.5f, 0.5f}, {1.0f, 1.0f, 1.0f}};
+        float worst = 0.0f;
+        for (int level = 0; level <= 4; ++level) {
+            for (const auto &c : samples) {
+                float x, y, z, r, g, b;
+                mixSpaceTo(c[0], c[1], c[2], level, x, y, z);
+                mixSpaceFrom(x, y, z, level, r, g, b);
+                worst = std::max({worst, std::abs(r - c[0]), std::abs(g - c[1]),
+                                  std::abs(b - c[2])});
+            }
+        }
+        check(worst < 2e-3f, "a colour through the mixing space and back is itself");
+
+        float x0, y0, z0, x4, y4, z4;
+        mixSpaceTo(0.5f, 0.5f, 0.5f, 0, x0, y0, z0);
+        mixSpaceTo(0.5f, 0.5f, 0.5f, 4, x4, y4, z4);
+        check(std::abs(x4 - x0) > 0.02f, "the linearity level changes the curve a mid-tone takes");
+    }
+
+    // ---- the pickup averages the dab's footprint, and Running color blurs it ----
+    //
+    // The colour a wet brush picks is the coverage-weighted average over the dab's whole
+    // footprint - the 5-tap probe only read five pixels of it. In Running color the
+    // footprint is box-blurred first: 0.3 of the dab's size when the radius is left to the
+    // size, the brush's own value when it is linked to it, mixed back towards the sharp
+    // sample by the stretch.
+    {
+        const auto dabValue = [](float stretch, float blur, bool linkSize) {
+            Document doc;
+            doc.reset(96, 96);
+            for (int y = 0; y < 96; ++y)
+                for (int x = 0; x < 96; ++x)
+                    setLayerPixel8(doc, 0, x, y, x < 48 ? 0xFF000000u : 0xFFFFFFFFu);
+            doc.markAllDirty();
+            doc.recomposite();
+            Painter p;
+            p.brush.size = 30.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.antialias = 2;
+            p.brush.opacity = 1.0f;
+            p.brush.flow = 1.0f;
+            p.brush.colorMixing = true;
+            p.brush.colorMixingMode = 1;       // Running color
+            p.brush.perceptualMixing = false;  // code values, so the average reads back as is
+            p.brush.amountOfPaint = 0.0f;      // the dab carries the pickup alone
+            p.brush.densityOfPaint = 1.0f;
+            p.brush.colorStretch = stretch;
+            p.brush.blur = blur;
+            p.brush.blurLinkSize = linkSize;
+            p.begin(doc, 56.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.move(56.0f, 48.0f, 1.0f, 0.0f);
+            p.end();
+            doc.recomposite();
+            return int(doc.compositePixel8(56, 48) & 0xFF);
+        };
+        const int sharp = dabValue(1.0f, 0.0f, false);
+        const int soft = dabValue(0.0f, 0.0f, false);
+        const int linked = dabValue(0.0f, 12.0f, true);
+        const int half = dabValue(0.5f, 0.0f, false);
+        check(sharp >= 185 && sharp <= 193, "the sharp footprint reads the average of its square");
+        check(soft > sharp + 2, "Running color blurs the footprint: 0.3 of the dab's size");
+        check(linked > soft, "a blur linked to the value takes the brush's 12 px instead");
+        check(half > sharp && half < soft, "half the stretch lands between the sharp and the blur");
+    }
+
+    // ---- the pickup follows the sample through a 50 ms filter ----
+    //
+    // The picked colour is not the last sample: it follows it with a first-order lag whose
+    // constant is 50 ms, so a fast hand carries the colour it had and a slow one arrives.
+    // A single jump from a white patch to a black one, once with no time on it and once
+    // with 100 ms, reads the two ends of that filter.
+    {
+        const auto jumpValue = [](float dtMs) {
+            Document doc;
+            doc.reset(128, 64);
+            for (int y = 0; y < 64; ++y)
+                for (int x = 0; x < 128; ++x)
+                    setLayerPixel8(doc, 0, x, y, x < 64 ? 0xFFFFFFFFu : 0xFF000000u);
+            doc.markAllDirty();
+            doc.recomposite();
+            Painter p;
+            p.brush.size = 20.0f;
+            p.brush.hardness = 1.0f;
+            p.brush.antialias = 2;
+            p.brush.opacity = 1.0f;
+            p.brush.flow = 1.0f;
+            p.brush.spacing = 3.0f;            // 60 px apart: one dab lands in the black
+            p.brush.colorMixing = true;
+            p.brush.colorMixingMode = 1;
+            p.brush.amountOfPaint = 0.0f;
+            p.brush.densityOfPaint = 1.0f;
+            p.brush.colorStretch = 1.0f;
+            p.begin(doc, 20.0f, 32.0f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.move(100.0f, 32.0f, 1.0f, dtMs);
+            p.end();
+            doc.recomposite();
+            return int(doc.compositePixel8(80, 32) & 0xFF);
+        };
+        const int fresh = jumpValue(0.0f);
+        const int lagged = jumpValue(100.0f);
+        const int slower = jumpValue(500.0f);
+        check(fresh <= 4, "with no time between the samples the pickup is the new sample");
+        check(lagged >= 20 && lagged <= 90, "100 ms keeps a third of the colour it carried");
+        check(slower > lagged + 30, "500 ms keeps most of it");
     }
 
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----

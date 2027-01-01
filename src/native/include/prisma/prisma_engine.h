@@ -380,7 +380,7 @@ typedef struct PrismaBrushClassicExtras {
     float amount_of_paint;           /* 0..1 */
     float density_of_paint;          /* 0..1 */
     float color_stretch;             /* 0..1 */
-    int32_t perceptual_mixing;       /* 1=OKLab, 0=Standard sRGB */
+    int32_t perceptual_mixing;       /* 1=mixing space (perceptual), 0=Standard sRGB */
 
     /* Block 2: Multi-particle Spraying Effect */
     int32_t spraying_enabled;

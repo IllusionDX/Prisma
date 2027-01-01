@@ -934,6 +934,9 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     out.density_of_paint = mapped.brush.densityOfPaint;
     out.color_stretch = mapped.brush.colorStretch;
     out.perceptual_mixing = mapped.brush.perceptualMixing;
+    out.lms_linearity = mapped.brush.lmsLinearity;
+    out.blur = mapped.brush.blur;
+    out.blur_link_size = mapped.brush.blurLinkSize;
     out.is_eraser = mapped.erase;
     out.visibility = mapped.erase ? SubToolVisibility::eraser_default() : SubToolVisibility::brush_default();
 
@@ -996,6 +999,9 @@ bool import_sut_brush(const std::string& path, BrushPreset& out, std::string& er
     if (const auto* dma =
             sut.dynamics.find(prisma::DynParam::DensityOfPaint, prisma::Sensor::Pressure)) {
         if (curve_varies(dma->curve)) out.pressure_mix_alpha_curve = dma->curve;
+    }
+    if (const auto* dmb = sut.dynamics.find(prisma::DynParam::Blur, prisma::Sensor::Pressure)) {
+        if (curve_varies(dmb->curve)) out.pressure_mix_blur_curve = dmb->curve;
     }
     if (const auto* rop = sut.dynamics.find(prisma::DynParam::Opacity, prisma::Sensor::Random)) {
         out.opacity_jitter = std::clamp(1.0f - curve_span_min(rop->curve), 0.0f, 1.0f);

@@ -224,6 +224,7 @@ private:
     // Wet paint pickup buffer for Ink -> Color Mixing.
     bool pickupValid_ = false;
     float pickupR_ = 0.0f, pickupG_ = 0.0f, pickupB_ = 0.0f, pickupA_ = 0.0f;
+    float pickupTime_ = 0.0f;   // ms of the last sample the pickup took
     // The readings the dab being resolved was shaped by, for the parts of the deposit that
     // are mixed per dab: the amount and the density of paint answer to the same sensors.
     SensorReadings lastReadings_;

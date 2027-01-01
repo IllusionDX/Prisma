@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Clip Studio brush reader test (`sut_test`)**: a headless test that builds its own `.sut` fixture in SQLite - tables, a dynamics record and a material archive - and reads it back through the reader.
+- **Perceptual mixing space** (`src/paint/mixspace.*`): perceptual mixing blends in the engine's own colour space - a transfer curve whose strength is the brush's linearity level (0..4), the display primaries' cone response white-balanced on the white point, and a perceptual transfer - instead of OKLab; Standard stays a plain blend in code values.
+- **Pickup blur and time filter**: the colour a wet brush picks is the coverage-weighted average over the dab's whole footprint, box-blurred in Running color (0.3 of the dab's size, or the brush's own blur when linked to it) and mixed back to the sharp sample by the colour stretch; the pickup follows the sample through a 50 ms first-order filter. `BrushLMSLinearity`, `BrushBlur`, `BrushBlurLinkSize` and `BrushBlurEffector` now travel from the file into the brush and the preset.
 
 ### Fixed
 - **Colour-mixing mode read from the right column (`.sut`)**: the reader took the Standard/Perceptual flag as the mixing mode; the mode is `BrushWaterColor` (0 Blend, 1 Running color, 2 Smear). A Running-color or Smear brush whose flag was 0 painted as Blend. The flag now drives the perceptual mixing, and the brightness-correction level (`BrushLMSLinearity`) is read with the rest of the model.

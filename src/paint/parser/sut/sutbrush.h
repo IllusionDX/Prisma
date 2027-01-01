@@ -49,11 +49,16 @@ inline SutMapped sutMapBrush(const SutBrush &in)
     // order, and the two percentages mean the same thing on both sides.
     b.colorMixing = in.useWaterColor;
     b.colorMixingMode = std::clamp(in.colorMixingMode, 0, 2);
-    // Standard is the plain sRGB blend; Perceptual is the one this engine does in OKLab.
+    // Standard is the plain sRGB blend; Perceptual is the mixing space of mixspace.h and
+    // the level is how bent its transfer curve is.
     b.perceptualMixing = in.mixingSpace != 0;
+    b.lmsLinearity = std::clamp(in.lmsLinearity, 0, 4);
     b.amountOfPaint = std::clamp(in.mixColor, 0.0f, 1.0f);
     b.densityOfPaint = std::clamp(in.mixAlpha, 0.0f, 1.0f);
     b.colorStretch = std::clamp(in.colorStretch, 0.0f, 1.0f);
+    // The pickup blur: the value, and whether the radius follows it or the dab's size.
+    b.blur = std::max(0.0f, in.blur);
+    b.blurLinkSize = in.blurLinkSize;
 
     b.textureScale = in.textureScale;
     b.textureAngle = in.textureRotate;

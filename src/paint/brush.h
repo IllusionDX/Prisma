@@ -82,13 +82,16 @@ struct Brush {
     float endLength = 40.0f;       // pixels
     bool startEndBySpeed = false;
 
-    // Ink -> Color Mixing (wet paint pickup & OKLab perceptual blending)
+    // Ink -> Color Mixing (wet paint pickup & the perceptual mixing space)
     bool colorMixing = false;
     int colorMixingMode = 0;       // 0 = Blend, 1 = Running color, 2 = Smear
     float amountOfPaint = 0.75f;   // 0..1 foreground paint load
     float densityOfPaint = 0.50f;  // 0..1 mixed dab opacity
     float colorStretch = 0.35f;    // 0..1 pickup carry distance
-    bool perceptualMixing = true;  // true = OKLab, false = Standard sRGB
+    bool perceptualMixing = true;  // true = the mixing space, false = plain sRGB
+    int lmsLinearity = 0;          // 0..4 strength of the space's transfer curve
+    float blur = 0.0f;             // pickup blur radius in px when blurLinkSize
+    bool blurLinkSize = false;     // true = the blur value, false = 0.3 of the dab size
 
     // Spraying Effect (multi-particle spray per step)
     bool sprayingEnabled = false;

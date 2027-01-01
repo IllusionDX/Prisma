@@ -367,6 +367,8 @@ add_library(prisma_engine STATIC
     paint/penfilter.h
     paint/painter.h
     paint/painter.cpp
+    paint/mixspace.h
+    paint/mixspace.cpp
     paint/fill.h
     paint/fill.cpp
     paint/liquify.cpp

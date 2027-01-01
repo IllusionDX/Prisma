@@ -1,6 +1,7 @@
 #include "paint/painter.h"
 
 #include "paint/diagtrace.h"
+#include "paint/mixspace.h"
 
 #include <algorithm>
 #include <cmath>
@@ -119,6 +120,7 @@ void Painter::begin(StrokeTarget& target, float x, float y, float pressure, uint
     dabIndex_ = 0;
     pickupValid_ = false;
     pickupR_ = pickupG_ = pickupB_ = pickupA_ = 0.0f;
+    pickupTime_ = time;
     antiOverflowActive_ = false;
     if (brush.dualBrushEnabled)
         dualMask_.reset(target.width(), target.height());
@@ -693,39 +695,10 @@ void Painter::flushDabBatch() {
 
 namespace {
 
-inline float srgbToLinear(float c) {
-    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-}
-
-inline float linearToSrgb(float c) {
-    c = std::clamp(c, 0.0f, 1.0f);
-    return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
-}
-
-inline void rgbToOklab(float r, float g, float b, float &L, float &a, float &ob) {
-    const float lr = srgbToLinear(r), lg = srgbToLinear(g), lb = srgbToLinear(b);
-    const float l = std::cbrt(0.4122214708f * lr + 0.5363325363f * lg + 0.0514459929f * lb);
-    const float m = std::cbrt(0.2119034982f * lr + 0.6806995451f * lg + 0.1073969566f * lb);
-    const float s = std::cbrt(0.0883024619f * lr + 0.2817188376f * lg + 0.6299787005f * lb);
-    L = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s;
-    a = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s;
-    ob = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s;
-}
-
-inline void oklabToRgb(float L, float a, float ob, float &r, float &g, float &b) {
-    const float l_ = L + 0.3963377774f * a + 0.2158037573f * ob;
-    const float m_ = L - 0.1055613458f * a - 0.0638541728f * ob;
-    const float s_ = L - 0.0894841775f * a - 1.2914855480f * ob;
-    const float l = l_ * l_ * l_;
-    const float m = m_ * m_ * m_;
-    const float s = s_ * s_ * s_;
-    r = linearToSrgb(+4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s);
-    g = linearToSrgb(-1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s);
-    b = linearToSrgb(-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s);
-}
-
+// Blends two colours through the mixing space when perceptual mixing is on, and straight
+// in the code values when it is off.
 inline void blendColors(float r1, float g1, float b1, float r2, float g2, float b2, float t,
-                        bool perceptual, float &ro, float &go, float &bo) {
+                        bool perceptual, int linearity, float &ro, float &go, float &bo) {
     t = std::clamp(t, 0.0f, 1.0f);
     if (!perceptual) {
         ro = r1 + (r2 - r1) * t;
@@ -733,33 +706,52 @@ inline void blendColors(float r1, float g1, float b1, float r2, float g2, float 
         bo = b1 + (b2 - b1) * t;
         return;
     }
-    float L1, a1, b1o, L2, a2, b2o;
-    rgbToOklab(r1, g1, b1, L1, a1, b1o);
-    rgbToOklab(r2, g2, b2, L2, a2, b2o);
-    oklabToRgb(L1 + (L2 - L1) * t, a1 + (a2 - a1) * t, b1o + (b2o - b1o) * t, ro, go, bo);
+    float x1, y1, z1, x2, y2, z2;
+    mixSpaceTo(r1, g1, b1, linearity, x1, y1, z1);
+    mixSpaceTo(r2, g2, b2, linearity, x2, y2, z2);
+    mixSpaceFrom(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, linearity, ro, go,
+                 bo);
 }
 
 } // namespace
 
 uint32_t Painter::mixWetColor(float x, float y, float radius, uint32_t fgColor, float &flowOut) {
     Document *doc = target_ ? target_->document() : nullptr;
-    const uint32_t sampled = doc ? doc->sampleActiveLayer8(x, y, radius) : 0u;
+    const float stretch = std::clamp(brush.colorStretch, 0.0f, 1.0f);
+    // Running color picks the colour up softly: the footprint is box-blurred by the brush's
+    // blur - its own value when the radius is linked to it, 0.3 of the dab's size otherwise -
+    // and mixed back towards the sharp footprint by the stretch.
+    int blurRadius = 0;
+    if (brush.colorMixingMode == 1) {
+        float blurValue = brush.blur;
+        if (!dynamics.empty(DynParam::Blur))
+            blurValue *= dynamics.factor(DynParam::Blur, lastReadings_);
+        blurRadius = static_cast<int>(std::lround(brush.blurLinkSize ? blurValue
+                                                                     : 0.3f * 2.0f * radius));
+        if (blurRadius < 1) blurRadius = 0;
+    }
+    const uint32_t sampled = doc ? doc->sampleActiveLayerMix(x, y, radius, brush.hardness,
+                                                             blurRadius, stretch)
+                                 : 0u;
     const float sa = float((sampled >> 24) & 0xFFu) / 255.0f;
     const float sr = float(sampled & 0xFFu) / 255.0f;
     const float sg = float((sampled >> 8) & 0xFFu) / 255.0f;
     const float sb = float((sampled >> 16) & 0xFFu) / 255.0f;
 
-    const float stretch = std::clamp(brush.colorStretch, 0.0f, 0.98f);
+    // The pickup follows the sample through a first-order filter whose constant is 50 ms:
+    // a slow hand drags the colour, a fast one leaves it behind.
+    const float dt = (lastTime_ - pickupTime_) * 0.001f;
+    const float take = dt > 0.0f ? 0.05f / (dt + 0.05f) : 1.0f;
     if (sa > 0.01f) {
         if (!pickupValid_) {
             pickupR_ = sr; pickupG_ = sg; pickupB_ = sb; pickupA_ = sa;
             pickupValid_ = true;
         } else {
-            const float take = 1.0f - stretch;
             blendColors(pickupR_, pickupG_, pickupB_, sr, sg, sb, take, brush.perceptualMixing,
-                        pickupR_, pickupG_, pickupB_);
+                        brush.lmsLinearity, pickupR_, pickupG_, pickupB_);
             pickupA_ = pickupA_ + (sa - pickupA_) * take;
         }
+        pickupTime_ = lastTime_;
     } else if (pickupValid_) {
         // Slowly deplete carried pigment when dragging into transparent area.
         pickupA_ *= stretch;
@@ -803,7 +795,7 @@ uint32_t Painter::mixWetColor(float x, float y, float radius, uint32_t fgColor, 
     float outR, outG, outB;
     const float canvasWeight = (1.0f - amount) * std::clamp(pickupA_, 0.0f, 1.0f);
     blendColors(fgR, fgG, fgB, pickupR_, pickupG_, pickupB_, canvasWeight, brush.perceptualMixing,
-                outR, outG, outB);
+                brush.lmsLinearity, outR, outG, outB);
     const uint32_t rb = static_cast<uint32_t>(std::clamp(std::lround(outR * 255.0f), 0l, 255l));
     const uint32_t gb = static_cast<uint32_t>(std::clamp(std::lround(outG * 255.0f), 0l, 255l));
     const uint32_t bb = static_cast<uint32_t>(std::clamp(std::lround(outB * 255.0f), 0l, 255l));

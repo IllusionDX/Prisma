@@ -62,6 +62,7 @@ const char *dynParamKey(DynParam param)
     case DynParam::Scatter: return "scatter";
     case DynParam::AmountOfPaint: return "amountOfPaint";
     case DynParam::DensityOfPaint: return "densityOfPaint";
+    case DynParam::Blur: return "blur";
     case DynParam::Count: return "count";
     }
     return "";
@@ -75,6 +76,7 @@ bool dynParamFromKey(const std::string &key, DynParam &out)
     if (key == "scatter") { out = DynParam::Scatter; return true; }
     if (key == "amountOfPaint") { out = DynParam::AmountOfPaint; return true; }
     if (key == "densityOfPaint") { out = DynParam::DensityOfPaint; return true; }
+    if (key == "blur") { out = DynParam::Blur; return true; }
     return false;
 }
 

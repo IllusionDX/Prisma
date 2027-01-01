@@ -155,6 +155,11 @@ public:
     // Samples an average 8-bit straight RGBA pixel from the active layer around (x, y)
     // for wet Color Mixing / Smear brushes. Returns 0 if the region is transparent.
     uint32_t sampleActiveLayer8(float x, float y, float radius) const;
+    // The same average over the dab's whole footprint, weighted by coverage, after a box
+    // blur of `blurRadius` pixels mixed back towards the sharp patch by `extension`
+    // (1 = sharp, 0 = the blur alone). Returns 0 if the region is transparent.
+    uint32_t sampleActiveLayerMix(float x, float y, float radius, float hardness,
+                                  int blurRadius, float extension) const;
 
     // Reference layer flag (for Anti-overflow "Do not cross lines of reference layer").
     bool layerReference(int index) const;
