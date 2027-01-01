@@ -166,32 +166,45 @@ struct Brush {
 // it in pixels rather than a fraction of the radius is what lets a big brush
 // stay crisp. None is the pixel-art setting.
 inline constexpr int kAntialiasCount = 4;
-inline constexpr float kAntialiasBands[kAntialiasCount] = {0.0f, 1.0f, 1.5f, 2.5f};
-
-// The soft falloff a brush gets from hardness grows with its radius only up to
-// here. Past this radius hardness stops widening the edge in pixels, so a 300px
-// brush at half hardness keeps the edge of a 128px one.
-inline constexpr float kSoftReferenceRadius = 64.0f;
+inline constexpr float kAntialiasBands[kAntialiasCount] = {0.0f, 1.5f, 2.5f, 3.5f};
 
 inline int antialiasLevel(int level) {
     return level < 0 ? 0 : (level >= kAntialiasCount ? kAntialiasCount - 1 : level);
 }
 inline float antialiasBand(int level) { return kAntialiasBands[antialiasLevel(level)]; }
 
+// The AA band of a dab: the class band cut to the dab itself, and none for a soft brush
+// whose edge spans more than 25 px (the profile is the edge). The radius arrives already
+// scaled by the soft-brush size scale (1.5 - hardness / 2).
+inline float dabAntialias(float radius, float hardness, int antialiasClass) {
+    if (hardness < 0.99999999f) {
+        const float base = radius / (1.5f - 0.5f * hardness);
+        if (base > 3.0f && (1.0f - hardness) * base > 25.0f) return 0.0f;
+    }
+    const float band = antialiasBand(antialiasClass);
+    return band < radius ? band : (radius > 0.0f ? radius : 0.0f);
+}
+
 // Coverage of a point `dist` pixels from the stamp center, 0..1.
 float brushCoverage(float dist, float radius, float hardness, float antialias = 0.0f);
 
-// One dab's coverage curve with its constants worked out once, for the stamping
-// loop. The loop has a squared distance for free, so taking that avoids a square
-// root and a divide per pixel: for a hard edge almost every pixel in the dab is
-// well inside, where the answer is simply 1.
+// The hardness profile of a dab at a normalised radius `dn` (0 at the centre, 1 at the
+// rim): full coverage inside hardness * 1.3 - 0.3, then two quadratic joins down to
+// nothing. The same law the hardness plane and the plot's hardness effect sample.
+float hardnessProfile(float hardness, float dn);
+
+// One dab's coverage curve with its constants worked out once. The hardness profile is
+// full coverage inside the hardness radius (profile = hardness * 1.3 - 0.3 of the dab,
+// the same law the hardness table samples), then two quadratic joins down to nothing at
+// the rim; the AA class lays a linear band at the rim whose width the radius caps.
 struct BrushDab {
-    float inner2 = 0.0f;   // at or inside this, coverage is 1
-    float outer2 = 0.0f;   // at or beyond this, coverage is 0
-    float mid = 0.0f;
-    float band = 0.0f;
-    float scale = 1.0f;    // optical attenuation for sub-pixel radii (< band / 2)
-    bool linear = false;   // true for geometric AA rim, false for soft-hardness falloff
+    float radius = 0.0f;
+    float invRadius = 0.0f;
+    float profile = 1.0f;   // full coverage up to this fraction of the radius
+    float invSpan = 0.0f;   // 1 / (1 - profile)
+    float join = 1.0f;      // the fraction where the two joins meet
+    float aaBand = 0.0f;    // the linear rim band in pixels (0 = none)
+    bool soft = false;      // the hardness profile is in play (hardness < 1)
 
     float coverage(float dist2) const;
 };

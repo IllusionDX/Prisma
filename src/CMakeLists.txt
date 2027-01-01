@@ -421,6 +421,10 @@ add_library(prisma_engine STATIC
     paint/clip/clipreader.cpp
     paint/clip/clipraster.h
     paint/clip/clipraster.cpp
+    paint/brushstyle.h
+    paint/brushstyle.cpp
+    paint/brushplot.h
+    paint/brushplot.cpp
 )
 target_include_directories(prisma_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # No code generator touches this target: it has no Q_OBJECT, and leaving the Qt tools out of

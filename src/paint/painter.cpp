@@ -626,7 +626,11 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
     if (!mask_.valid() || !target_) return false;
     random_ = nextRandom();   // a jitter wants a fresh value per dab
     const float p = std::clamp(pressure, 0.0f, 1.0f);
-    const float radius = radiusFor(p);
+    float radius = radiusFor(p);
+    // A soft brush widens its radius by 1.5 - hardness / 2 (its profile falls off inside
+    // the size the panel shows).
+    const bool soft = brush.hardness < 0.99999999f;
+    if (soft) radius *= 1.5f - 0.5f * std::clamp(brush.hardness, 0.0f, 1.0f);
     // The visible width, which is what the taper continues from at the lift.
     lastRadius_ = radius;
     // At the end of the taper the radius has already come to nothing, so a zero
@@ -642,6 +646,11 @@ bool Painter::resolveDab(float x, float y, float pressure, Dab &out) {
         flow *= startEnvelope();
     if (brush.adjustDensityByGap)
         flow *= std::clamp(brush.spacing / 0.15f, 0.08f, 1.0f);
+    // A dab under one pixel keeps its weight in the flow and lands one pixel wide.
+    if (radius < 1.0f && (soft || brush.antialias != 0)) {
+        flow *= brush.atLeastOnePixel ? std::max(0.51f, radius) : radius;
+        radius = 1.0f;
+    }
 
     float turn = brush.angle
                  + (dynamics.empty(DynParam::Angle) ? 0.0f

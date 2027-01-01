@@ -27,6 +27,7 @@ public:
     IntRect dab(const Dab &d) override {
         if (!mask_ || !brush_) return {};
         const DabTexture texture = brush_->dabTexture(d.textureDepth, d.flow);
+        const float aa = dabAntialias(d.radius, brush_->hardness, brush_->antialias);
         if (tip_) {
             const bool simpleTip = d.aspect >= 0.999f && !d.flipH && !d.flipV && !texture.usesExtendedParams();
             if (raster_ && simpleTip)
@@ -37,26 +38,27 @@ public:
         }
         if (d.aspect < 0.999f) {
             return mask_->stampEllipse(d.x, d.y, d.radius, d.aspect, d.angle, brush_->hardness,
-                                       d.flow, antialiasBand(brush_->antialias), texture);
+                                       d.flow, aa, texture);
         }
         if (texture.usesExtendedParams()) {
-            return mask_->stamp(d.x, d.y, d.radius, brush_->hardness, d.flow,
-                                antialiasBand(brush_->antialias), texture);
+            return mask_->stamp(d.x, d.y, d.radius, brush_->hardness, d.flow, aa, texture);
         }
-        if (raster_) {
-            const PreparedDab pd = prepareRoundDab(
-                d.x, d.y, d.radius, brush_->hardness, d.flow, antialiasBand(brush_->antialias));
+        // The raster batch contract is a single band: a hard disc with its AA rim. A soft
+        // dab carries the hardness profile and stamps through the reference path.
+        if (raster_ && brush_->hardness >= 0.99999999f) {
+            const PreparedDab pd = prepareRoundDab(d.x, d.y, d.radius, brush_->hardness,
+                                                   d.flow, aa);
             if (pd.empty()) return {};
             return raster_->stampRoundBatch(*mask_, &pd, 1, texture);
         }
-        return mask_->stamp(d.x, d.y, d.radius, brush_->hardness, d.flow,
-                            antialiasBand(brush_->antialias), texture);
+        return mask_->stamp(d.x, d.y, d.radius, brush_->hardness, d.flow, aa, texture);
     }
 
     IntRect dabBatch(const Dab *dabs, size_t count) override {
         if (!mask_ || !brush_ || !dabs || count == 0) return {};
         const DabTexture texture = brush_->dabTexture();
-        if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams()) {
+        if (tip_ || !raster_ || brush_->thickness < 0.999f || texture.usesExtendedParams() ||
+            brush_->hardness < 0.99999999f) {
             return BrushEngine::dabBatch(dabs, count);
         }
         // A batch is stamped under one texture: a dab whose dynamics changed the depth
@@ -65,11 +67,11 @@ public:
             if (dabs[i].textureDepth != 1.0f) return BrushEngine::dabBatch(dabs, count);
         }
 
-        const float aa = antialiasBand(brush_->antialias);
         prepared_.clear();
         prepared_.reserve(count);
         for (size_t i = 0; i < count; ++i) {
             const Dab &d = dabs[i];
+            const float aa = dabAntialias(d.radius, brush_->hardness, brush_->antialias);
             const PreparedDab pd = prepareRoundDab(d.x, d.y, d.radius, brush_->hardness, d.flow, aa);
             if (!pd.empty())
                 prepared_.push_back(pd);

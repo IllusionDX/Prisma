@@ -3,6 +3,7 @@
 // no window, so the whole paint path is verifiable without a tablet.
 
 #include "paint/brush.h"
+#include "paint/brushplot.h"
 #include "paint/document.h"
 #include "paint/documentfile.h"
 #include "paint/fill.h"
@@ -2449,6 +2450,65 @@ int main() {
         check(built >= 200, "and without the flag the dabs build up");
     }
 
+    // ---- the brush style model: effector graphs, the hardness profile, the dab plot ----
+    {
+        // A three-point graph is one quadratic span; the graph value is the share it hands
+        // back, and the effector's floor is the least that term gives.
+        const std::vector<GraphPoint> g{{0.0, 0.0}, {0.5, 1.0}, {1.0, 0.0}};
+        check(std::abs(graphValue(g, 0.5) - 0.5) < 1e-6,
+              "a three-point effector graph is the quadratic span and weighs its middle at half");
+        BrushEffector e;
+        e.flags = 0x10u;
+        e.graphFloor = 0.25f;
+        e.graph = g;
+        PlotDab reading;
+        reading.graphInput = 0.0;   // the graph is 0 there: the term is the floor
+        PlotState state;
+        check(std::abs(e.apply(1.0, reading, state, false) - 0.25) < 1e-6,
+              "the effector's floor is the least its graph term gives");
+
+        // The plot stamps a hard disc: full inside, nothing outside.
+        CoverageGrid grid;
+        grid.reset(0, 0, 64, 64);
+        BrushPlot plot;
+        PlotDab dab;
+        dab.x = 32.0;
+        dab.y = 32.0;
+        PlotParams pp;
+        pp.size = 20.0;
+        pp.opacity = 1.0;
+        pp.flow = 1.0;
+        pp.hardness = 1.0;
+        pp.aa = 0;
+        std::string error;
+        check(plot.stamp(grid, dab, pp, error), "the plot stamps a disc");
+        check(grid.value(32, 32) == 0x8000 && grid.value(0, 0) == 0,
+              "a hard disc fills its inside and nothing outside");
+
+        // Hardness 0.5: the profile radius is 0.35 of the dab, and at 0.6 of it the falloff
+        // of the second join gives 1 - 2*e^2 with e = (0.6 - 0.35) / 0.65 (about 0.704).
+        CoverageGrid soft;
+        soft.reset(0, 0, 64, 64);
+        BrushPlot softPlot;
+        PlotParams sp = pp;
+        sp.hardness = 0.5;
+        check(softPlot.stamp(soft, dab, sp, error), "the plot stamps a soft disc");
+        check(soft.value(32, 32) == 0x8000, "a soft dab is full inside its hardness radius");
+        const int mid = soft.value(44, 32);
+        check(mid > 22300 && mid < 23800, "and the hardness profile falls off between the radius and the rim");
+
+        // An AA dab (class 2, band 2.5 px) ramps its rim: one pixel inside the edge is part
+        // covered.
+        CoverageGrid aa;
+        aa.reset(0, 0, 64, 64);
+        BrushPlot aaPlot;
+        PlotParams ap = pp;
+        ap.aa = 2;
+        check(aaPlot.stamp(aa, dab, ap, error), "the plot stamps an AA disc");
+        const int rim = aa.value(51, 32);   // 19.5 px from the centre: (20 - 19.5) / 2.5 = 0.2
+        check(rim > 6000 && rim < 7000, "the AA band ramps the rim");
+    }
+
     // The eraser removes alpha instead of adding color.
     {
         Document doc;
@@ -2939,8 +2999,25 @@ int main() {
         }
         std::printf("     dab fast path deviates from the reference by %.7f\n", worst);
         check(worst < 1e-5, "the dab fast path matches the reference coverage curve");
-        check(brushCoverage(0.0f, 0.05f, 1.0f, 1.0f) < 0.15f,
-              "sub-pixel needle tip attenuates smoothly toward zero");
+        // Under one pixel the AA band is cut to the dab itself: the dab is full at its
+        // centre and the weight it loses rides in the flow instead.
+        check(brushCoverage(0.0f, 0.05f, 1.0f, 1.0f) == 1.0f,
+              "the AA band is cut to a sub-pixel dab");
+        {
+            Document doc;
+            doc.reset(32, 32);
+            Painter p;
+            p.brush.size = 0.1f;
+            p.brush.hardness = 1.0f;
+            p.brush.flow = 1.0f;
+            p.brush.opacity = 1.0f;
+            p.begin(doc, 16.5f, 16.5f, 1.0f, 0xFF000000u, false, 0.0f);
+            p.end();
+            doc.recomposite();
+            const int needle = alphaAt(doc, 16, 16);
+            std::printf("     sub-pixel dab alpha = %d\n", needle);
+            check(needle > 6 && needle < 20, "a sub-pixel dab keeps its weight in the flow");
+        }
     }
 
     // ---- deterministic interchangeable raster backends (Scalar / AVX2 / OpenGL 4.6 Compute) ----
@@ -2965,12 +3042,13 @@ int main() {
             return float(rng >> 8) * (1.0f / 16777216.0f);
         };
         const float radiiPool[] = {0.22f, 0.45f, 1.2f, 6.5f, 18.0f, 48.0f, 115.0f, 185.0f};
-        const float hardPool[] = {0.0f, 0.25f, 0.65f, 1.0f};
         for (int i = 0; i < 180; ++i) {
             const float cx = 80.0f + nextF() * 864.0f;
             const float cy = 80.0f + nextF() * 864.0f;
             const float radius = radiiPool[i % 8] * (0.85f + 0.3f * nextF());
-            const float hardness = hardPool[(i / 8) % 4];
+            // The batch contract carries the hard disc with its AA rim; soft dabs hold the
+            // hardness profile and take the reference stamp instead.
+            const float hardness = 1.0f;
             const float aa = kAntialiasBands[(i / 32) % kAntialiasCount];
             const float flow = 0.20f + 0.80f * nextF();
             const PreparedDab pd = prepareRoundDab(cx, cy, radius, hardness, flow, aa);
@@ -3095,7 +3173,7 @@ int main() {
             const float t = float(i) / 239.0f;
             const float x = 220.0f + t * 1160.0f;
             const float y = 600.0f + std::sin(t * 9.0f) * 320.0f;
-            benchDabs.push_back(prepareRoundDab(x, y, 150.0f, 0.35f, 0.85f, 1.5f));
+            benchDabs.push_back(prepareRoundDab(x, y, 150.0f, 1.0f, 0.85f, 1.5f));
         }
         const auto runBench = [&](RasterBackendKind kind, const char* label) {
             auto b = RasterBackendRegistry::createExact(kind);
@@ -3125,7 +3203,7 @@ int main() {
                 const float t = float(i) / 59.0f;
                 const float x = 550.0f + t * 900.0f;
                 const float y = 700.0f + std::sin(t * 4.5f) * 180.0f;
-                giantDabs.push_back(prepareRoundDab(x, y, 500.0f, 0.4f, 0.9f, 1.5f));
+                giantDabs.push_back(prepareRoundDab(x, y, 500.0f, 1.0f, 0.9f, 1.5f));
             }
             const auto runResident = [&](RasterBackendKind kind, StrokeMask& outMask,
                                          double& totalMs, RasterStats& outStats) -> bool {
@@ -3283,7 +3361,7 @@ int main() {
                 Painter pp;
                 pp.setRasterBackend(RasterBackendKind::VulkanCompute);
                 pp.brush.size = 160.0f;
-                pp.brush.hardness = 0.7f;
+                pp.brush.hardness = 1.0f;
                 pp.brush.opacity = 1.0f;
                 pp.brush.spacing = 0.25f;
                 pp.brush.accumulation = StrokeAccumulation::Wash;
@@ -3451,7 +3529,7 @@ int main() {
                     Painter p;
                     p.setRasterBackend(useGpu ? RasterBackendKind::VulkanCompute : RasterBackendKind::Avx2);
                     p.brush.size = 180.0f;
-                    p.brush.hardness = 0.75f;
+                    p.brush.hardness = 1.0f;
                     p.brush.opacity = 1.0f;
                     p.brush.spacing = 0.25f;
                     p.brush.accumulation = StrokeAccumulation::Wash;
@@ -3537,7 +3615,7 @@ int main() {
                         2600.0f + float(i) * 85.0f,
                         3072.0f + std::sin(float(i) * 0.4f) * 140.0f,
                         2500.0f, // 5000px diameter!!
-                        0.75f,
+                        1.0f,
                         0.85f,
                         1.5f));
                 }

@@ -68,32 +68,39 @@ struct alignas(16) PreparedDab {
 static_assert(sizeof(PreparedDab) == 48,
               "PreparedDab must stay 48 bytes to match HLSL StructuredBuffer layout");
 
-// Converts brush parameters + dab pose into the canonical PreparedDab contract.
+// Converts brush parameters + dab pose into the canonical PreparedDab contract: the hard
+// disc with its linear AA rim (the class band cut to the radius). A soft dab carries the
+// two-join hardness profile, which single band cannot express, so it returns empty and
+// stamps through the reference path instead.
 inline PreparedDab prepareRoundDab(float x, float y, float radius, float hardness,
                                    float flow, float antialias) {
     PreparedDab out;
     if (radius <= 0.0f || flow <= 0.0f) return out;
+    if (hardness < 0.99999999f) return out;
 
     const float aa = std::max(0.0f, antialias);
-    const float reach = radius + aa * 0.5f;
-    const int x0 = (int)std::floor(x - reach);
-    const int x1 = (int)std::ceil(x + reach) + 1;
-    const int y0 = (int)std::floor(y - reach);
-    const int y1 = (int)std::ceil(y + reach) + 1;
+    const float w = std::min(aa, radius);
+    const int x0 = (int)std::floor(x - radius);
+    const int x1 = (int)std::ceil(x + radius) + 1;
+    const int y0 = (int)std::floor(y - radius);
+    const int y1 = (int)std::ceil(y + radius) + 1;
     if (x1 <= x0 || y1 <= y0) return out;
-
-    const BrushDab dab = makeBrushDab(radius, hardness, aa);
-    const float alpha255 = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
 
     out.x = x;
     out.y = y;
-    out.inner2 = dab.inner2;
-    out.outer2 = dab.outer2;
-    out.mid = dab.mid;
-    out.invBand = dab.band > 0.0f ? (1.0f / dab.band) : 0.0f;
-    out.scaleAlpha = dab.scale * alpha255;
-    out.flags = (dab.linear ? kDabFlagLinearRim : 0u) |
-                (dab.band <= 0.0f ? kDabFlagBinaryHard : 0u);
+    out.outer2 = radius * radius;
+    if (w <= 0.0f) {
+        out.inner2 = radius * radius;
+        out.mid = radius;
+        out.invBand = 0.0f;
+        out.flags = kDabFlagBinaryHard;
+    } else {
+        out.inner2 = (radius - w) * (radius - w);
+        out.mid = radius - w * 0.5f;
+        out.invBand = 1.0f / w;
+        out.flags = kDabFlagLinearRim;
+    }
+    out.scaleAlpha = std::clamp(flow, 0.0f, 1.0f) * 255.0f;
     out.x0 = x0;
     out.y0 = y0;
     out.x1 = x1;
