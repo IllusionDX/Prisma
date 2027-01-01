@@ -3065,29 +3065,15 @@ void Document::commitLiveColour(int layerIndex, const StrokeMask& mask,
     if (target.kind == LayerKind::Correction) return;
     if (target.hasMask && target.editingMask) return;
 
-    const TileGrid<1>* effectiveCoverage = &mask.tiles();
-    TileGrid<1> clippedCoverage;
-    if (hasSelection_) {
-        clippedCoverage.resize(width_, height_);
-        for (const auto& entry : mask.tiles().tiles()) {
-            const int tx = keyTileX(entry.first);
-            const int ty = keyTileY(entry.first);
-            const auto* selTile = selectionMask_.tile(tx, ty);
-            if (!selTile) continue;
-            const uint8_t* src = entry.second.data();
-            const uint8_t* sel = selTile->data();
-            bool any = false;
-            auto& dstTile = clippedCoverage.ensureTile(tx, ty);
-            uint8_t* dst = dstTile.data();
-            for (int i = 0; i < kTileSize * kTileSize; ++i) {
-                dst[i] = static_cast<uint8_t>((uint32_t(src[i]) * sel[i] + 127u) / 255u);
-                if (dst[i] != 0u) any = true;
-            }
-            if (!any) clippedCoverage.dropTile(tx, ty);
-        }
-        if (clippedCoverage.tiles().empty()) return;
-        effectiveCoverage = &clippedCoverage;
+    const TileGrid<1>& coverage = mask.tiles();
+    std::vector<uint64_t> dirty;
+    dirty.reserve(coverage.tiles().size());
+    for (const auto& entry : coverage.tiles()) {
+        if (hasSelection_ && !selectionMask_.tile(keyTileX(entry.first), keyTileY(entry.first)))
+            continue;
+        dirty.push_back(entry.first);
     }
+    if (dirty.empty()) return;
 
     const bool live = surfaceOpen_ && surfaceLayer_ == layerIndex;
     TileEdit local;
@@ -3095,19 +3081,17 @@ void Document::commitLiveColour(int layerIndex, const StrokeMask& mask,
     TileEdit& edit = live ? surfaceEdit_ : local;
     edit.layer = layerIndex;
 
-    std::vector<uint64_t> dirty;
-    dirty.reserve(effectiveCoverage->tiles().size());
-    for (const auto& entry : effectiveCoverage->tiles()) {
-        dirty.push_back(entry.first);
-        if (live && !surfaceCaptured_.insert(entry.first).second) continue;
-        edit.tiles.push_back(captureTile(target.pixels, entry.first));
+    for (uint64_t key : dirty) {
+        if (live && !surfaceCaptured_.insert(key).second) continue;
+        edit.tiles.push_back(captureTile(target.pixels, key));
     }
 
+    const TileGrid<1>* sel = hasSelection_ ? &selectionMask_ : nullptr;
     std::visit(
         [&](auto& grid) {
             using Grid = std::decay_t<decltype(grid)>;
             applyCoverageColour<Grid::kChannels, typename Grid::Channel>(
-                grid, *effectiveCoverage, colours, alphaScale, blend);
+                grid, coverage, colours, alphaScale, blend, sel, target.alphaLock);
         },
         target.pixels.data());
     noteLayerTilesMutated(target.id, dirty);

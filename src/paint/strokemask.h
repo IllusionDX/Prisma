@@ -96,13 +96,14 @@ void applyCoverage(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage, uint32_t 
                    bool erase, const float* inks = nullptr,
                    BlendMode blend = BlendMode::Normal);
 
-// The same composite when every pixel carries its own colour: `colours` holds straight RGB in
-// its three channels, laid out like the coverage, and `alphaScale` scales the coverage the
-// way the packed colour's alpha does for the flat form. A pixel the colours do not cover, or
-// whose coverage is nothing, is left as it is.
+// Writes per-pixel straight RGBA from `colours` directly into `dst` wherever `coverage`
+// is non-zero. When `selection` is non-null, its coverage (0..255) weights the
+// replacement against the existing pixel; when `alphaLock` is true, existing alpha is
+// preserved and fully transparent pixels are left untouched.
 template <int BPP, typename T>
 void applyCoverageColour(TileGrid<BPP, T>& dst, const TileGrid<1>& coverage,
-                         const TileGrid<4, float>& colours, float alphaScale, BlendMode blend);
+                         const TileGrid<4, float>& colours, float alphaScale, BlendMode blend,
+                         const TileGrid<1>* selection = nullptr, bool alphaLock = false);
 
 } // namespace prisma
 

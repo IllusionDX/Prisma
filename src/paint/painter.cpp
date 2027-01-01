@@ -767,12 +767,14 @@ float Painter::wetPickup(float x, float y, float radius, float flow) {
     wetSampleG_ = float((sampled >> 8) & 0xFFu) / 255.0f;
     wetSampleB_ = float((sampled >> 16) & 0xFFu) / 255.0f;
 
-    // The density answers to the same sensors as the rest of the brush.
+    // Running color and Smear scale dab flow by density; Blend drives its alpha ceiling from
+    // density instead of reducing per-dab flow.
     const float densityFactor = dynamics.empty(DynParam::DensityOfPaint)
                                     ? 1.0f
                                     : dynamics.factor(DynParam::DensityOfPaint, lastReadings_);
     const float density = std::clamp(brush.densityOfPaint * densityFactor, 0.02f, 1.0f);
-    flow *= density;
+    if (brush.colorMixingMode != 0)
+        flow *= density;
     if (brush.colorMixingMode == 2 && pickupValid_)
         // Smear carries no ink of its own: its coating follows the pickup it has.
         flow *= std::clamp(pickupA_, 0.1f, 1.0f);
@@ -781,12 +783,13 @@ float Painter::wetPickup(float x, float y, float radius, float flow) {
 
 // The mix plane's leaf for one dab. Every pixel the dab covers moves the colour the brush
 // carries there and the coverage that holds it the way the brush's mode does: Blend meets the
-// ink by the coverage weight (half at a full footprint), Running color by the colour this dab
-// picked through the amount of paint, and Smear moves towards the colour it carries. The
-// coverage stops at the dab's opacity, and what the plane held under the dab, weighted by its
-// own coverage, is the dab's average - the pickup the stroke follows through a 50 ms filter.
-void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
-    if (!mixPlaneActive_ || !dabMask_.valid() || rect.empty()) return;
+// ink by the coverage weight (half at a full footprint) and builds coverage towards the blend
+// ceiling driven by the sink alpha average and density; Running color moves towards the colour
+// this dab picked through the amount of paint; and Smear moves towards the colour it carries.
+// What the plane held under the dab, weighted by its own coverage, is the dab's average - the
+// pickup the stroke follows through a 50 ms filter.
+void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScale) {
+    if (!mixPlaneActive_ || !dabMask_.valid() || rect.empty() || flowScale <= 0.0f) return;
     Document *doc = target_ ? target_->document() : nullptr;
     if (!doc) return;
 
@@ -804,9 +807,14 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
     const float opacityFactor = dynamics.empty(DynParam::Opacity)
                                     ? 1.0f
                                     : dynamics.factor(DynParam::Opacity, lastReadings_);
-    // What the coverage the plane builds up stops at: the dab's opacity.
-    const float ceiling = std::clamp(brush.opacity * opacityFactor, 0.0f, 1.0f);
     const int mode = brush.colorMixingMode;
+    const float baseCeiling = std::clamp(brush.opacity * opacityFactor, 0.0f, 1.0f);
+    // In Blend mode, the coverage ceiling mixes the carried sink alpha average toward full
+    // coverage by the density so strokes over transparent pixels build up smoothly.
+    const float sinkA = pickupValid_ ? pickupA_ : wetSampleA_;
+    const float ceiling = (mode == 0)
+                              ? std::clamp(sinkA + (1.0f - sinkA) * density, 0.0f, 1.0f)
+                              : baseCeiling;
 
     // Running color's incoming colour: the picked sample through the amount of paint.
     float mixR = inkR, mixG = inkG, mixB = inkB;
@@ -857,7 +865,7 @@ void Painter::wetMixPlane(const IntRect &rect, uint32_t inkColor) {
                 for (int x = col0; x < col1; ++x) {
                     const uint8_t cb8 = (*dab)[maskRow + static_cast<size_t>(x - tx * kTileSize)];
                     if (cb8 == 0) continue;
-                    const float cov = float(cb8) / 255.0f;
+                    const float cov = (float(cb8) / 255.0f) * flowScale;
                     float *p = plane->data() + TileGrid<4, float>::tileOffset(x, y);
                     float &ar = p[0], &ag = p[1], &ab = p[2], &cell = p[3];
                     if (cell > 0.0f) {
@@ -1050,16 +1058,21 @@ void Painter::stampShape(const Dab &dab) {
         effective.flow = textured ? deposit : 1.0f;
         const IntRect r = engine_->dab(effective);
         if (r.empty()) return;
-        if (mixPlaneActive_) wetMixPlane(r, dabColor);
+        if (mixPlaneActive_) {
+            // Wet mixing updates the plane in-place using flow-scaled coverage and writes
+            // the resulting straight RGBA back directly without src-over stacking.
+            wetMixPlane(r, dabColor, textured ? 1.0f : deposit);
+            target_->markDirty(r.x0, r.y0, r.x1, r.y1);
+            target_->commitLiveColour(target_->activeIndex(), dabMask_, mixPlane_,
+                                      float((dabColor >> 24) & 0xFFu) / 255.0f,
+                                      hasInks_ ? inks_ : nullptr, brush.blend);
+            dabMask_.clearRect(r);
+            return;
+        }
         if (accumulateDeposit(r, textured ? 1.0f : deposit)) {
             target_->markDirty(r.x0, r.y0, r.x1, r.y1);
-            if (mixPlaneActive_)
-                target_->commitLiveColour(target_->activeIndex(), dabMask_, mixPlane_,
-                                          float((dabColor >> 24) & 0xFFu) / 255.0f,
-                                          hasInks_ ? inks_ : nullptr, brush.blend);
-            else
-                target_->commitLive(target_->activeIndex(), dabMask_, dabColor, erase_,
-                                    hasInks_ ? inks_ : nullptr, brush.blend);
+            target_->commitLive(target_->activeIndex(), dabMask_, dabColor, erase_,
+                                hasInks_ ? inks_ : nullptr, brush.blend);
         }
         dabMask_.clearRect(r);
         return;

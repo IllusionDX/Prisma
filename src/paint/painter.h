@@ -130,8 +130,9 @@ private:
     float wetPickup(float x, float y, float radius, float flow);
     // The mix plane's leaf for one dab: every pixel the dab covers moves the colour the
     // brush carries there and the coverage that holds it the way the brush's mode does, and
-    // the dab leaves the plane's average in the stroke's pickup.
-    void wetMixPlane(const IntRect &rect, uint32_t inkColor);
+    // the dab leaves the plane's average in the stroke's pickup. `flowScale` scales the
+    // mask coverage in floating point when the stamp did not already fold flow into it.
+    void wetMixPlane(const IntRect &rect, uint32_t inkColor, float flowScale);
     float startEnvelope() const;
     BrushRasterBackend *ensureRasterBackend();
     void walkStroke(float x, float y, float pressure);   // stamps along the spline

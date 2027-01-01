@@ -794,6 +794,103 @@ int main() {
         check(full >= 240, "full opacity replaces the pixel with the carried colour");
     }
 
+    // ---- Blend mode writes the mix plane directly with feedback ceiling and flow scaling ----
+    //
+    // On a transparent canvas, Blend starts its alpha ceiling at the paint density instead of
+    // slamming to full opacity, scales the dab coverage by flow in floating point, and writes
+    // the mix plane straight back to the layer so overlapping passes stay smooth rather than
+    // double-darkening via src-over.
+    {
+        Document doc;
+        doc.reset(96, 96);
+        Painter p;
+        p.brush.size = 30.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.antialias = 0;
+        p.brush.opacity = 1.0f;
+        p.brush.flow = 1.0f;
+        p.brush.colorMixing = true;
+        p.brush.colorMixingMode = 0;       // Blend
+        p.brush.perceptualMixing = false;
+        p.brush.amountOfPaint = 0.75f;
+        p.brush.densityOfPaint = 0.33f;
+        p.brush.colorStretch = 1.0f;
+        p.begin(doc, 48.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.end();
+        float r = 0.0f, g = 0.0f, b = 0.0f, a1 = 0.0f;
+        doc.activeLayerPixel(48, 48, r, g, b, a1);
+        check(a1 >= 0.30f && a1 <= 0.36f,
+              "Blend single dab on transparent canvas reaches the density ceiling, not full alpha");
+
+        // Low flow on an untextured Blend dab scales coverage before updating the mix plane.
+        Document docFlow;
+        docFlow.reset(96, 96);
+        Painter pFlow;
+        pFlow.brush.size = 30.0f;
+        pFlow.brush.hardness = 1.0f;
+        pFlow.brush.antialias = 0;
+        pFlow.brush.opacity = 1.0f;
+        pFlow.brush.flow = 0.2f;
+        pFlow.brush.colorMixing = true;
+        pFlow.brush.colorMixingMode = 0;
+        pFlow.brush.perceptualMixing = false;
+        pFlow.brush.densityOfPaint = 1.0f;
+        pFlow.begin(docFlow, 48.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        pFlow.end();
+        float aFlow = 0.0f;
+        docFlow.activeLayerPixel(48, 48, r, g, b, aFlow);
+        check(aFlow >= 0.17f && aFlow <= 0.23f,
+              "Blend dab on transparent canvas honors flow instead of stamping full coverage");
+
+        // Overlapping a stroke over itself on a transparent canvas keeps alpha smooth and
+        // bounded by the feedback ceiling (below pitch black on a short pass).
+        Document docPass;
+        docPass.reset(128, 96);
+        Painter pPass;
+        pPass.brush.size = 30.0f;
+        pPass.brush.hardness = 0.95f;
+        pPass.brush.antialias = 2;
+        pPass.brush.spacing = 0.05f;
+        pPass.brush.opacity = 1.0f;
+        pPass.brush.flow = 0.25f;
+        pPass.brush.colorMixing = true;
+        pPass.brush.colorMixingMode = 0;
+        pPass.brush.perceptualMixing = false;
+        pPass.brush.densityOfPaint = 0.33f;
+        pPass.begin(docPass, 24.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        pPass.move(104.0f, 48.0f, 1.0f, 10.0f);
+        pPass.move(24.0f, 48.0f, 1.0f, 20.0f);
+        pPass.end();
+        float aMid = 0.0f, aNear = 0.0f;
+        docPass.activeLayerPixel(64, 48, r, g, b, aMid);
+        docPass.activeLayerPixel(60, 48, r, g, b, aNear);
+        check(aMid >= 0.30f && aMid < 0.98f && std::fabs(aMid - aNear) < 0.08f,
+              "Blend overlapping pass builds up smoothly without src-over slamming");
+    }
+
+    // ---- Blend mode does not lower alpha on an opaque canvas when opacity < 1 ----
+    {
+        Document doc;
+        doc.reset(96, 96);
+        for (int y = 0; y < 96; ++y)
+            for (int x = 0; x < 96; ++x) setLayerPixel8(doc, 0, x, y, 0xFFFFFFFFu);
+        Painter p;
+        p.brush.size = 30.0f;
+        p.brush.hardness = 1.0f;
+        p.brush.antialias = 0;
+        p.brush.opacity = 0.5f;
+        p.brush.flow = 1.0f;
+        p.brush.colorMixing = true;
+        p.brush.colorMixingMode = 0;
+        p.brush.perceptualMixing = false;
+        p.brush.densityOfPaint = 0.5f;
+        p.begin(doc, 48.0f, 48.0f, 1.0f, 0xFF000000u, false, 0.0f);
+        p.end();
+        float r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f;
+        doc.activeLayerPixel(48, 48, r, g, b, a);
+        check(a >= 0.99f, "Blend on an opaque canvas preserves full alpha at partial opacity");
+    }
+
     // ---- the curve an engine that spaces its own dabs is handed, and the clock on it ----
     //
     // MyPaint spaces and sizes its own dabs, but interpolates in straight lines between the
